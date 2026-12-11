@@ -1,0 +1,31 @@
+# Occam master configuration
+# Maps file extensions -> parser -> rulepacks
+
+model: auto  # auto tries: en_core_web_trf -> en_core_web_md -> en_core_web_sm
+
+parsers:
+  markdown:
+    extensions: [.md, .mdx, .txt]
+    rules:
+      - rules/prose.yaml
+
+  typst:
+    extensions: [.typ]
+    rules:
+      - rules/prose.yaml
+      - rules/typst.yaml
+
+  ui:
+    extensions: [.tsx, .jsx, .vue, .svelte, .html, .htm]
+    attribute: data-occam
+    rules:
+      - rules/ui.yaml
+
+disable: []
+
+ignore:
+  - node_modules
+  - .venv
+  - dist
+  - build
+  - target

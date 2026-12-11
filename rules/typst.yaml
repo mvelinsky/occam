@@ -1,0 +1,28 @@
+# Occam Typst / Technical Paper Rulepack
+# Loaded automatically for .typ files alongside rules/prose.yaml
+
+rules:
+  - id: typst.meta-signposting
+    scope: [prose.body]
+    severity: info
+    any:
+      - tree: "'as' . 'we' . 'will' . @show|see|discuss|demonstrate"
+      - tree: "'in' . 'this' . 'section|paper|document' . 'we'"
+    message: "Meta-signposting ('As we will show later', 'In this section we...') delays the actual claim."
+    fix: "State the claim directly or cite the section."
+
+  - id: typst.hedge-stack
+    scope: [prose.*]
+    severity: warning
+    tree: "'may|might|could' . 'potentially|possibly|perhaps|arguably'"
+    message: "Double hedge ('could potentially', 'might possibly'): the modal already hedges."
+    fix: "Keep only the modal ('could', 'may') or state the bound."
+
+  - id: typst.caption-clause-tail
+    scope: [prose.caption]
+    severity: warning
+    any:
+      - tree: "subordinate_clause"
+      - tree: "relative_clause"
+    message: "Figure caption drags a subordinate or relative clause tail."
+    fix: "Keep figure captions to a crisp noun phrase ('Tool calls reported by the harness')."

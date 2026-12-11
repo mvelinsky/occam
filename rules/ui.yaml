@@ -1,0 +1,60 @@
+# Occam UI Microcopy Rulepack
+# Tag UI elements with data-occam="subtitle" | "kpi" | "caption" | "hint" | "card"
+
+rules:
+  - id: ui.no-verbs-in-kpi
+    scope: [ui.kpi, ui.stat, ui.badge]
+    severity: error
+    any:
+      - tree: "participle > preposition"
+      - tree: "past_participle > subject"
+      - tree: "past_verb"
+      - tree: "aux"
+      - tree: "relative_clause"
+    message: "KPI microcopy wants '[number] [noun]', never verbs or prepositional actor tails ('rejected by the endpoint', 'served from cache')."
+    fix: "Use pure nouns: '0 failures', '0% rejections', '0% cache hits'."
+
+  - id: ui.digits-not-prose-quantifiers
+    scope: [ui.kpi, ui.stat]
+    severity: error
+    tree: "'none|every|all|no|zero'"
+    message: "Spell metrics with digits ('0', '100%'), not literary prose words ('None failed', 'Every call priced')."
+    fix: "Use '0 failures' — or delete if stating table-stakes behavior."
+
+  - id: ui.no-clauses-in-subtitle
+    scope: [ui.subtitle, ui.caption, ui.description]
+    severity: error
+    any:
+      - tree: "relative_clause"
+      - tree: "finite_verb"
+      - metric: "tricolons >= 1"
+    message: "UI subtitles must not contain finite verbs, relative clauses ('the day they started', 'the work it was made for'), or 3-part slogans."
+    fix: "Delete the subtitle prop, or fold 1–2 qualifier words into the title ('Runs by start day (UTC)')."
+
+  - id: ui.subtitle-echoes-title
+    scope: [ui.subtitle, ui.caption, ui.description]
+    severity: warning
+    metric: "title_overlap >= 1"
+    message: "Subtitle repeats words already in its paired title — classic empty prop-filling."
+    fix: "Delete the subtitle or move the single new detail (e.g. 'UTC') into the title."
+
+  - id: ui.affordance-mansplain
+    scope: [ui.*]
+    severity: error
+    any:
+      - tree: "@apply >> 'below|above|figure|figures|page'"
+      - tree: "@select|click >> @filter >> 'page'"
+      - tree: "'by' > 'it'"
+      - tree: "'window' < 'in' < noun"
+    message: "UI is mansplaining how filters, clicks, or time windows work ('Filters apply to every figure below', 'Select one to filter the page by it')."
+    fix: "Delete the explanation — the filter bar and active pills already show affordance."
+
+  - id: ui.every-sweep
+    scope: [ui.*]
+    severity: warning
+    once_per_file: true
+    all:
+      - tree: "'every'"
+      - metric: "view_lemma_count('every') >= 3"
+    message: "Dramatic 'Every ...' quantifier repeated 3+ times across the same UI view."
+    fix: "Strip sweeping 'Every' phrasing from dashboard chrome."

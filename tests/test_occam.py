@@ -1,0 +1,329 @@
+from pathlib import Path
+import json
+
+from occam.cli import main as cli_main
+from occam.daemon import get_daemon_status, stop_daemon
+from occam.engine import OccamEngine, load_rules
+from occam.extract import extract_markdown, extract_typst, extract_ui_markup
+from occam.synth import (
+    rule_needs_multi_slot_view,
+    rule_needs_paired_title,
+    synthesize_for_rule,
+    translate_rule_to_definition,
+)
+
+
+ENGINE = OccamEngine(config_path=Path(__file__).resolve().parents[1] / "occam.yaml")
+
+
+def test_catches_all_six_findings_sentences() -> None:
+    prose = """
+## Where they disagree
+
+Deterministic checks for English prose, aimed at the habits of LLM-written text.
+
+proseclean parses every sentence of a Markdown file into a dependency tree (which word modifies which) and checks the tree against rules, the way a code linter checks a syntax tree.
+
+The same text always gets the same findings, and each finding names the rule, the words, and a rewrite.
+
+Language models write fluent prose with recurring tells: figurative verbs given to things that cannot act, pronouns with two plausible antecedents, and stock constructions such as "It's not X, it's Y".
+
+Each new model produces fewer of them, and the ones that remain are harder to spot by eye.
+
+proseclean finds them mechanically, so a writer, an editor, or an agent revising a draft can fix them before review, and you decide how your text reads.
+
+Each rule is written to miss a finding rather than raise a false one, and every rule has an allow list for the rest.
+"""
+    slots = extract_markdown(prose, "sample.md")
+    findings = ENGINE.check_slots(slots)
+    fired_rules = {f.rule_id for f in findings}
+
+    assert "prose.heading-pronoun-or-clause" in fired_rules
+    assert "prose.inanimate-habit" in fired_rules
+    assert "prose.trailing-the-way" in fired_rules
+    assert "prose.eli5-same-echo" in fired_rules
+    assert "prose.inline-colon-list" in fired_rules
+    assert "prose.pleonasm-recurring-tell" in fired_rules
+    assert "prose.anaphor-seesaw" in fired_rules
+    assert "prose.craftsman-idiom" in fired_rules
+    assert "prose.person-whiplash" in fired_rules
+    assert "prose.empowerment-closer" in fired_rules
+
+
+def test_catches_telemetry_ui_slop() -> None:
+    fixture = Path(__file__).parent / "fixtures" / "TelemetryPage.tsx"
+    findings = ENGINE.check_path(fixture)
+    fired_rules = {f.rule_id for f in findings}
+
+    assert all(f.parser == "ui" for f in findings)
+    assert "ui.no-verbs-in-kpi" in fired_rules
+    assert "ui.digits-not-prose-quantifiers" in fired_rules
+    assert "ui.no-clauses-in-subtitle" in fired_rules
+    assert "ui.subtitle-echoes-title" in fired_rules
+    assert "ui.affordance-mansplain" in fired_rules
+    assert "ui.every-sweep" in fired_rules
+
+
+def test_typst_routing_and_rulepacks() -> None:
+    fixture = Path(__file__).parent / "fixtures" / "sample_paper.typ"
+    findings = ENGINE.check_path(fixture)
+    fired_rules = {f.rule_id for f in findings}
+
+    assert all(f.parser == "typst" for f in findings)
+    # From rules/prose.yaml:
+    assert "prose.heading-pronoun-or-clause" in fired_rules
+    assert "prose.anaphor-seesaw" in fired_rules
+    assert "prose.craftsman-idiom" in fired_rules
+    # From rules/typst.yaml:
+    assert "typst.meta-signposting" in fired_rules
+    assert "typst.hedge-stack" in fired_rules
+    assert "typst.caption-clause-tail" in fired_rules
+    # UI rules must NOT run on .typ files:
+    assert not any(r.startswith("ui.") for r in fired_rules)
+
+
+def test_clean_prose_typst_and_ui_pass_zero_findings() -> None:
+    clean_md = """
+## Architecture
+
+Occam parses Markdown and tagged JSX slots into dependency trees.
+
+Rules live in YAML files and reload on each run:
+
+- Match syntax trees with readable token aliases.
+- Count clauses, words, and noun piles per sentence.
+- Flag UI labels that smuggle verbs into metric cards.
+"""
+    clean_typ = """
+#import "template.typ": whitepaper
+
+= Methodology
+
+Coding agents execute tool calls across $k$ turns.
+
+#figure(image("a.svg"), caption: [Tool call distribution across harnesses])
+"""
+    clean_tsx = """
+export function CleanTelemetry() {
+  return (
+    <section>
+      <h3 data-occam="title">Runs by start day (UTC)</h3>
+      <span data-occam="kpi">0 failures</span>
+      <span data-occam="kpi">0% rejections</span>
+      <span data-occam="kpi">0% cache hits</span>
+    </section>
+  );
+}
+"""
+    assert ENGINE.check_slots(extract_markdown(clean_md, "clean.md")) == []
+    assert ENGINE.check_slots(extract_typst(clean_typ, "clean.typ")) == []
+    assert ENGINE.check_slots(extract_ui_markup(clean_tsx, "CleanTelemetry.tsx")) == []
+
+
+def test_daemon_autostart_reuse_hot_reload_and_stop(tmp_path: Path, monkeypatch, capsys) -> None:
+    state_dir = tmp_path / "daemon_state"
+    monkeypatch.setenv("OCCAM_STATE_DIR", str(state_dir))
+
+    try:
+        # 1. Initially stopped
+        assert get_daemon_status(state_dir) is None
+        assert cli_main(["model", "status", "-f", "json"]) == 0
+        assert json.loads(capsys.readouterr().out)["running"] is False
+
+        # 2. `--no-daemon` does NOT auto-start the background daemon
+        clean_doc = tmp_path / "clean.md"
+        clean_doc.write_text("## Architecture\n\nOccam checks syntax trees.\n", encoding="utf-8")
+        assert cli_main(["--no-daemon", "check", str(clean_doc)]) == 0
+        capsys.readouterr()
+        assert get_daemon_status(state_dir) is None
+
+        # 3. First `occam check` auto-starts the warm daemon and returns findings
+        bad_doc = tmp_path / "bad.md"
+        bad_doc.write_text("## Where they disagree\n\nHarder to spot by eye.\n", encoding="utf-8")
+        assert cli_main(["check", "-f", "json", str(bad_doc)]) == 1
+        findings = json.loads(capsys.readouterr().out)
+        assert {f["rule_id"] for f in findings} == {
+            "prose.heading-pronoun-or-clause",
+            "prose.craftsman-idiom",
+        }
+
+        status_1 = get_daemon_status(state_dir)
+        assert status_1 is not None
+        first_pid = status_1["pid"]
+        assert status_1["requests_served"] == 1
+        assert "en_core_web_sm" in status_1["loaded_models"]
+
+        # 4. Subsequent `occam explain` and `occam model start` reuse the exact same warm PID
+        assert cli_main(["explain", "Coding agents execute tool calls."]) == 0
+        explain_out = capsys.readouterr().out
+        assert "Sentence #1:" in explain_out
+        assert "metrics:" in explain_out
+
+        assert cli_main(["model", "start", "-f", "json"]) == 0
+        start_payload = json.loads(capsys.readouterr().out)
+        assert start_payload["pid"] == first_pid
+        assert start_payload["requests_served"] >= 2
+
+        # 5. Hot-reload YAML rules on disk without restarting daemon PID
+        custom_rules = tmp_path / "custom.yaml"
+        custom_rules.write_text(
+            "rules:\n"
+            "  - id: custom.ban-banana\n"
+            "    scope: [prose.*]\n"
+            "    severity: error\n"
+            "    tree: \"'banana'\"\n"
+            "    message: 'No bananas.'\n",
+            encoding="utf-8",
+        )
+        fruit_doc = tmp_path / "fruit.md"
+        fruit_doc.write_text("The monkey ate a mango.\n", encoding="utf-8")
+        assert cli_main(["check", "-r", str(custom_rules), "-f", "json", str(fruit_doc)]) == 0
+        assert json.loads(capsys.readouterr().out) == []
+
+        # Edit rule in-place to flag 'mango' -> must fire immediately on same daemon PID
+        custom_rules.write_text(
+            "rules:\n"
+            "  - id: custom.ban-mango\n"
+            "    scope: [prose.*]\n"
+            "    severity: error\n"
+            "    tree: \"'mango'\"\n"
+            "    message: 'No mangoes either.'\n",
+            encoding="utf-8",
+        )
+        assert cli_main(["check", "-r", str(custom_rules), "-f", "json", str(fruit_doc)]) == 1
+        updated_findings = json.loads(capsys.readouterr().out)
+        assert [f["rule_id"] for f in updated_findings] == ["custom.ban-mango"]
+        status_after_edit = get_daemon_status(state_dir)
+        assert status_after_edit is not None
+        assert status_after_edit["pid"] == first_pid
+
+        # 6. `occam model restart` spawns a new PID, and `occam model stop` shuts it down cleanly
+        assert cli_main(["model", "restart", "-f", "json"]) == 0
+        restarted = json.loads(capsys.readouterr().out)
+        assert restarted["running"] is True
+        assert restarted["pid"] != first_pid
+
+        assert cli_main(["model", "stop", "-f", "json"]) == 0
+        stopped = json.loads(capsys.readouterr().out)
+        assert stopped["stopped"] is True
+        assert get_daemon_status(state_dir) is None
+    finally:
+        stop_daemon(state_dir)
+
+
+def test_rule_definition_decompiler_covers_all_builtin_rules(capsys) -> None:
+    all_specs = load_rules()
+    assert len(all_specs) >= 20
+    by_id = {s.id: s for s in all_specs}
+
+    for spec in all_specs:
+        full_def = translate_rule_to_definition(spec)
+        assert f"Rule ID: {spec.id}" in full_def
+        assert spec.message in full_def
+
+    trailing_def = translate_rule_to_definition(by_id["prose.trailing-the-way"])
+    assert "IMMEDIATELY follows" in trailing_def
+    assert "words >= 18" in trailing_def
+
+    assert rule_needs_paired_title(by_id["ui.subtitle-echoes-title"]) is True
+    assert rule_needs_multi_slot_view(by_id["ui.every-sweep"]) is True
+
+    assert cli_main(["synth", "-d", "-f", "json", "prose.inanimate-habit"]) == 0
+    defs_payload = json.loads(capsys.readouterr().out)
+    assert len(defs_payload) == 1
+    assert defs_payload[0]["rule_id"] == "prose.inanimate-habit"
+    assert "Anchor n0" in defs_payload[0]["definition"]
+
+
+def test_closed_loop_synth_verifier_repairs_failed_candidates() -> None:
+    specs_by_id = {s.id: s for s in load_rules()}
+    trailing_spec = specs_by_id["prose.trailing-the-way"]
+
+    seen_prompts: list[list[dict[str, str]]] = []
+
+    def fake_llm(messages: list[dict[str, str]], _temp: float) -> str:
+        seen_prompts.append(list(messages))
+        if len(seen_prompts) == 1:
+            # Attempt 1 deliberately fails BOTH checks:
+            # - `bad` has `, the way ...` but is too short (< 18 words)
+            # - `good` smuggles in craftsman idiom `by eye`
+            return json.dumps(
+                {
+                    "candidates": [
+                        {
+                            "bad": "It checks trees, the way linters check code.",
+                            "good": "It checks trees by eye.",
+                        }
+                    ]
+                }
+            )
+        # Attempt 2 repairs both after reading Occam's compiler feedback
+        return json.dumps(
+            {
+                "candidates": [
+                    {
+                        "bad": (
+                            "Occam parses every sentence of a Markdown document into a dependency tree "
+                            "and checks each node, the way a compiler checks code."
+                        ),
+                        "good": (
+                            "Occam parses every sentence of a Markdown document into a dependency tree "
+                            "and checks each node against YAML rules."
+                        ),
+                    }
+                ]
+            }
+        )
+
+    examples = synthesize_for_rule(ENGINE, trailing_spec, fake_llm, count=1, max_attempts=3)
+    assert len(examples) == 1
+    ex = examples[0]
+    assert ex.verified is True
+    assert ex.attempts == 2
+    assert ", the way" in ex.matched_text
+
+    # Confirm Attempt 2 received exact per-condition pass/fail + computed metrics + good violation
+    retry_feedback = seen_prompts[1][-1]["content"]
+    assert "[PASS] required tree" in retry_feedback
+    assert "[FAIL] required metric `words >= 18`" in retry_feedback
+    assert "words=8" in retry_feedback
+    assert "prose.craftsman-idiom" in retry_feedback
+
+    # Also verify paired-title (`ui.subtitle-echoes-title`) and multi-slot (`ui.every-sweep`) verification
+    echo_examples = synthesize_for_rule(
+        ENGINE,
+        specs_by_id["ui.subtitle-echoes-title"],
+        lambda _m, _t: json.dumps(
+            {
+                "candidates": [
+                    {
+                        "title": "Latency by model",
+                        "bad": "Model latency percentiles in UTC",
+                        "good": "95th percentile in UTC",
+                    }
+                ]
+            }
+        ),
+        count=1,
+    )
+    assert echo_examples[0].verified is True
+    assert echo_examples[0].paired_title == "Latency by model"
+
+    sweep_examples = synthesize_for_rule(
+        ENGINE,
+        specs_by_id["ui.every-sweep"],
+        lambda _m, _t: json.dumps(
+            {
+                "candidates": [
+                    {
+                        "bad": "Every run logged | Every call priced | Every failure alerted",
+                        "good": "Logged runs | Priced calls | Failure alerts",
+                    }
+                ]
+            }
+        ),
+        count=1,
+    )
+    assert sweep_examples[0].verified is True
+
+

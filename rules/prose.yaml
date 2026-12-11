@@ -1,0 +1,94 @@
+# Occam Prose Rulepack
+# Add or edit rules on the fly — zero Python changes required.
+
+rules:
+  - id: prose.heading-pronoun-or-clause
+    scope: [prose.heading]
+    severity: error
+    any:
+      - tree: "'they|them|their|it|its|this|that|these|those|we|you'"
+      - tree: "wh_word"
+      - tree: "subordinator"
+      - metric: "words > 6 and finite_verbs >= 1"
+    message: "Headings belong in a Table of Contents: use standalone nouns, not pronouns ('Where they disagree') or chatty clauses."
+    fix: "Collapse to 1–3 concrete nouns (e.g. 'Differences', 'Architecture', 'Limits')."
+  
+  - id: prose.inanimate-habit
+    scope: [prose.*]
+    severity: warning
+    tree: "@habit|desire|intention|belief|instinct > 'of' > @text|prose|code|file|document|output|script"
+    message: "Dead text/code does not have human 'habits' or 'desires' — models and authors do."
+    fix: "Use 'patterns in LLM text' or attribute the habit to the model/author."
+
+  - id: prose.trailing-the-way
+    scope: [prose.body]
+    severity: warning
+    all:
+      - tree: "',' . 'the way' .. finite_verb"
+      - metric: "words >= 18"
+    message: "Trailing ', the way [X does Y]' bolted onto an already full sentence causes a garden-path reread."
+    fix: "Split into two sentences or cut the analogy."
+
+  - id: prose.eli5-same-echo
+    scope: [prose.body]
+    severity: warning
+    metric: "same_noun_count >= 2"
+    message: "Circular 'same X -> same Y' taboo-game explanation of a standard concept."
+    fix: "Name the concept directly ('Deterministic:') and state only the new information."
+
+  - id: prose.clause-centipede
+    scope: [prose.body]
+    severity: warning
+    any:
+      - metric: "coord_clauses >= 3"
+      - metric: "coord_clauses >= 2 and clauses >= 4 and words >= 22"
+    message: "3+ finite clauses duct-taped with ', and' / ', so' / ', but' into one centipede sentence."
+    fix: "Split at the conjunction."
+
+  - id: prose.inline-colon-list
+    scope: [prose.body]
+    severity: warning
+    metric: "colon_list_words >= 14 and colon_list_items >= 3"
+    message: "Long horizontal 3-item list stuffed after a colon instead of a scannable vertical bullet list."
+    fix: "Break items after ':' into vertical bullets."
+
+  - id: prose.pleonasm-recurring-tell
+    scope: [prose.*]
+    severity: warning
+    tree: "@tell|habit|pattern > 'recurring|repeated|ongoing|consistent'"
+    message: "Semantic pleonasm: a 'tell' or 'habit' is already recurring by definition."
+    fix: "Drop the participle padding ('tells', not 'recurring tells')."
+
+  - id: prose.anaphor-seesaw
+    scope: [prose.body]
+    severity: error
+    any:
+      - metric: "pronoun_starved_conj == 1"
+      - tree: "'for' > 'rest' > 'the'"
+      - tree: "'ones' (> 'the') (> relative_clause)"
+    message: "Symmetric ', and' seesaw running on empty pointer words ('the ones that...', 'for the rest') instead of concrete nouns."
+    fix: "Replace ghost pointers with the actual noun."
+
+  - id: prose.craftsman-idiom
+    scope: [prose.*]
+    severity: warning
+    any:
+      - tree: "'by eye'"
+      - tree: "'carry' >> 'weight'"
+      - tree: "'pull' >> 'weight'"
+    message: "Fake 1890s woodworker idiom ('by eye', 'carry its weight') tacked on for syllable cadence."
+    fix: "Delete the idiom ('harder to spot', not 'harder to spot by eye')."
+
+  - id: prose.person-whiplash
+    scope: [prose.body]
+    severity: error
+    metric: "person_whiplash == 1"
+    message: "Mid-sentence person whiplash: mixes 3rd-person role nouns ('a writer / user / agent') with 2nd-person ('you / your')."
+    fix: "Address the reader as 'you' from the start and cut the job-title roll call."
+
+  - id: prose.empowerment-closer
+    scope: [prose.body]
+    severity: error
+    tree: "'and|so' .. 'you' < @decide|choose|control|own|focus"
+    message: "RLHF billboard closer (', and you decide how...') patting the reader on the head."
+    fix: "Delete the closing clause completely."
