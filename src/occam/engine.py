@@ -8,7 +8,7 @@ from fnmatch import fnmatch
 from pathlib import Path
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, PrivateAttr, model_validator
 import spacy
 from spacy.matcher import DependencyMatcher
 import yaml
@@ -32,6 +32,21 @@ class ConditionSpec(BaseModel):
         return self
 
 
+class RuleExampleSpec(BaseModel):
+    bad: str
+    good: str
+    matched_text: str | None = None
+    paired_title: str | None = None
+
+    def to_brief_dict(self) -> dict[str, str]:
+        out = {"bad": self.bad, "good": self.good}
+        if self.matched_text:
+            out["matched_text"] = self.matched_text
+        if self.paired_title:
+            out["paired_title"] = self.paired_title
+        return out
+
+
 class RuleSpec(BaseModel):
     id: str
     scope: list[str] = Field(default_factory=lambda: ["prose.*"])
@@ -45,6 +60,8 @@ class RuleSpec(BaseModel):
     allow: list[str] = Field(default_factory=list)
     message: str
     fix: str | None = None
+    examples: list[RuleExampleSpec] = Field(default_factory=list)
+    _source_file: Path | None = PrivateAttr(default=None)
 
     @model_validator(mode="after")
     def _normalize_conditions(self) -> "RuleSpec":
@@ -80,6 +97,7 @@ class Finding:
     fix: str | None
     matched_text: str
     context_text: str
+    example: dict[str, str] | None = None
 
 
 class CompiledCondition:
@@ -164,22 +182,80 @@ def default_rules_dir() -> Path:
     return Path(__file__).resolve().parents[2] / "rules"
 
 
+def is_examples_sidecar(path: Path) -> bool:
+    return path.name == "examples.yaml" or path.name.endswith(".examples.yaml")
+
+
+def examples_sidecar_for_rule_file(rule_file: Path) -> Path:
+    return rule_file.resolve().parent / "examples.yaml"
+
+
+def load_examples_sidecar(sidecar_path: Path) -> dict[str, list[RuleExampleSpec]]:
+    if not sidecar_path.is_file():
+        return {}
+    raw = yaml.safe_load(sidecar_path.read_text(encoding="utf-8")) or {}
+    if not isinstance(raw, dict):
+        return {}
+    entries = raw.get("examples", raw)
+    if not isinstance(entries, dict):
+        return {}
+    out: dict[str, list[RuleExampleSpec]] = {}
+    for rule_id, val in entries.items():
+        items_raw = val.get("items") if isinstance(val, dict) else val
+        if not isinstance(items_raw, list):
+            continue
+        parsed_items: list[RuleExampleSpec] = []
+        for item in items_raw:
+            if isinstance(item, dict) and item.get("bad") and item.get("good"):
+                parsed_items.append(
+                    RuleExampleSpec(
+                        bad=str(item["bad"]),
+                        good=str(item["good"]),
+                        matched_text=str(item["matched_text"]) if item.get("matched_text") else None,
+                        paired_title=str(item.get("title") or item.get("paired_title"))
+                        if (item.get("title") or item.get("paired_title"))
+                        else None,
+                    )
+                )
+        if parsed_items:
+            out[str(rule_id)] = parsed_items
+    return out
+
+
+def _load_single_rule_yaml(yaml_file: Path, sidecar_cache: dict[Path, dict[str, list[RuleExampleSpec]]]) -> list[RuleSpec]:
+    resolved = yaml_file.resolve()
+    raw = yaml.safe_load(resolved.read_text(encoding="utf-8")) or {}
+    parsed = RuleFileSpec.model_validate(raw if isinstance(raw, dict) else {"rules": raw})
+    sidecar = examples_sidecar_for_rule_file(resolved)
+    if sidecar not in sidecar_cache:
+        sidecar_cache[sidecar] = load_examples_sidecar(sidecar)
+    sidecar_map = sidecar_cache[sidecar]
+    for spec in parsed.rules:
+        spec._source_file = resolved
+        if not spec.examples and spec.id in sidecar_map:
+            spec.examples = list(sidecar_map[spec.id])
+    return parsed.rules
+
+
 def load_rule_file(path: Path) -> list[RuleSpec]:
     specs: list[RuleSpec] = []
+    sidecar_cache: dict[Path, dict[str, list[RuleExampleSpec]]] = {}
     if path.is_dir():
         for child in sorted(path.glob("*.yaml")):
-            raw = yaml.safe_load(child.read_text(encoding="utf-8")) or {}
-            parsed = RuleFileSpec.model_validate(raw if isinstance(raw, dict) else {"rules": raw})
-            specs.extend(parsed.rules)
-    else:
-        raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-        parsed = RuleFileSpec.model_validate(raw if isinstance(raw, dict) else {"rules": raw})
-        specs.extend(parsed.rules)
+            if is_examples_sidecar(child):
+                continue
+            specs.extend(_load_single_rule_yaml(child, sidecar_cache))
+    elif not is_examples_sidecar(path):
+        specs.extend(_load_single_rule_yaml(path, sidecar_cache))
     return specs
 
 
 def load_rules(rule_paths: list[Path] | None = None) -> list[RuleSpec]:
-    paths = rule_paths if rule_paths else sorted(default_rules_dir().glob("*.yaml"))
+    paths = (
+        rule_paths
+        if rule_paths
+        else [p for p in sorted(default_rules_dir().glob("*.yaml")) if not is_examples_sidecar(p)]
+    )
     specs: list[RuleSpec] = []
     seen_ids: set[str] = set()
     for p in paths:
@@ -190,7 +266,7 @@ def load_rules(rule_paths: list[Path] | None = None) -> list[RuleSpec]:
     return specs
 
 
-RuleCache = dict[Path, tuple[tuple[int, int], list[CompiledRule]]]
+RuleCache = dict[Path, tuple[tuple[int, int, int, int], list[CompiledRule]]]
 
 
 class OccamEngine:
@@ -215,7 +291,12 @@ class OccamEngine:
     def _compile_file(self, path: Path) -> list[CompiledRule]:
         resolved = path.resolve()
         st = resolved.stat()
-        sig = (st.st_mtime_ns, st.st_size)
+        sidecar = examples_sidecar_for_rule_file(resolved)
+        if sidecar.is_file():
+            sc_st = sidecar.stat()
+            sig = (st.st_mtime_ns, st.st_size, sc_st.st_mtime_ns, sc_st.st_size)
+        else:
+            sig = (st.st_mtime_ns, st.st_size, 0, 0)
         cached = self._file_cache.get(resolved)
         if cached is not None and cached[0] == sig:
             return cached[1]
@@ -228,8 +309,10 @@ class OccamEngine:
         compiled: list[CompiledRule] = []
         seen_ids: set[str] = set()
         for p in rule_paths:
-            files = sorted(p.glob("*.yaml")) if p.is_dir() else [p]
+            files = [c for c in sorted(p.glob("*.yaml")) if not is_examples_sidecar(c)] if p.is_dir() else [p]
             for f in files:
+                if is_examples_sidecar(f):
+                    continue
                 for crule in self._compile_file(f):
                     if crule.spec.id not in seen_ids:
                         compiled.append(crule)
@@ -363,6 +446,7 @@ class OccamEngine:
                             fix=rule.spec.fix,
                             matched_text=highlight,
                             context_text=unit_text,
+                            example=rule.spec.examples[0].to_brief_dict() if rule.spec.examples else None,
                         )
                     )
                     if rule.spec.once_per_file:

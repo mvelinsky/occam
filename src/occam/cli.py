@@ -29,7 +29,7 @@ YELLOW = "\033[33m"
 CYAN = "\033[36m"
 GREEN = "\033[32m"
 
-KNOWN_SUBCOMMANDS = {"check", "parse", "explain", "rules", "model", "synth", "examples"}
+KNOWN_SUBCOMMANDS = {"check", "parse", "explain", "rules", "model", "synth", "examples", "ui"}
 
 
 def _sev_color(sev: str) -> str:
@@ -65,6 +65,14 @@ def _render_pretty(findings: list[dict[str, Any]]) -> str:
         )
         if f.get("fix"):
             out.append(f"  {GREEN}razor:{RESET} {f['fix']}")
+        if f.get("example"):
+            ex = f["example"]
+            t_prefix = f"{DIM}[title={ex['paired_title']!r}]{RESET} " if ex.get("paired_title") else ""
+            bad_one = " ".join(str(ex["bad"]).splitlines())
+            good_one = " / ".join(ln.strip() for ln in str(ex["good"]).splitlines() if ln.strip())
+            out.append(
+                f"  {DIM}e.g.:{RESET}  {t_prefix}{RED}\"{bad_one}\"{RESET} {DIM}->{RESET} {GREEN}\"{good_one}\"{RESET}"
+            )
         out.append("")
     errs = sum(1 for f in findings if f["severity"] == "error")
     warns = sum(1 for f in findings if f["severity"] == "warning")
@@ -207,19 +215,71 @@ def cmd_parse(args: argparse.Namespace) -> int:
     return 0
 
 
+def _print_rule_examples_block(r: Any, indent: str) -> None:
+    for ex in getattr(r, "examples", None) or []:
+        t_prefix = f"{DIM}[title={ex.paired_title!r}]{RESET} " if ex.paired_title else ""
+        bad_lines = str(ex.bad).splitlines()
+        good_lines = str(ex.good).splitlines()
+        if len(bad_lines) <= 1:
+            print(f"{indent}{RED}✗{RESET} {t_prefix}\"{ex.bad}\"")
+        else:
+            print(f"{indent}{RED}✗{RESET} {t_prefix}\"{bad_lines[0]}")
+            for ln in bad_lines[1:-1]:
+                print(f"{indent}  {ln}")
+            print(f"{indent}  {bad_lines[-1]}\"")
+        if len(good_lines) <= 1:
+            print(f"{indent}{GREEN}✓{RESET} \"{ex.good}\"")
+        else:
+            print(f"{indent}{GREEN}✓{RESET} \"{good_lines[0]}")
+            for ln in good_lines[1:-1]:
+                print(f"{indent}  {ln}")
+            print(f"{indent}  {good_lines[-1]}\"")
+
+
 def cmd_rules(args: argparse.Namespace) -> int:
+    from fnmatch import fnmatch
     from occam.config import load_config, resolve_rule_path
     from occam.engine import load_rule_file, load_rules
     from occam.synth import translate_rule_to_definition
 
     expand = bool(getattr(args, "expand", False))
+    show_examples = not bool(getattr(args, "no_examples", False))
+    selectors: list[str] = list(getattr(args, "selectors", None) or [])
+    fmt = getattr(args, "format", "pretty")
+
+    def _matches(rule_id: str) -> bool:
+        if not selectors:
+            return True
+        return any(
+            rule_id == sel or fnmatch(rule_id, sel) or rule_id.endswith(f".{sel}")
+            for sel in selectors
+        )
+
+    if fmt == "json":
+        specs = _resolve_specs_without_spacy(selectors or None, args.rules, args.config)
+        payload = [
+            {
+                "id": r.id,
+                "severity": r.severity,
+                "scope": r.scope,
+                "message": r.message,
+                "fix": r.fix,
+                "examples": [ex.to_brief_dict() for ex in r.examples],
+                **({"definition": translate_rule_to_definition(r)} if expand else {}),
+            }
+            for r in specs
+        ]
+        print(json.dumps(payload, indent=2))
+        return 0
 
     if args.rules:
-        specs = load_rules([Path(p) for p in args.rules])
+        specs = [r for r in load_rules([Path(p) for p in args.rules]) if _matches(r.id)]
         for r in specs:
             color = _sev_color(r.severity)
             scopes = ", ".join(r.scope)
             print(f"{color}{r.severity:7}{RESET} {BOLD}{r.id:34}{RESET} {DIM}[{scopes}]{RESET}  {r.message}")
+            if show_examples and r.examples:
+                _print_rule_examples_block(r, "    ")
             if expand:
                 indented = "\n".join("    " + ln for ln in translate_rule_to_definition(r).splitlines())
                 print(f"{DIM}{indented}{RESET}\n")
@@ -231,23 +291,36 @@ def cmd_rules(args: argparse.Namespace) -> int:
     print(f"{BOLD}Config:{RESET} {config_file}\n")
     total = 0
     for parser_kind, pconf in config.parsers.items():
-        exts = ", ".join(pconf.extensions)
-        print(f"{BOLD}{CYAN}{parser_kind}{RESET} {DIM}({exts}) -> {', '.join(pconf.rules)}{RESET}")
         seen: set[str] = set()
         disabled = set(config.disable) | set(pconf.disable)
+        matched_in_parser = []
         for raw_r in pconf.rules:
             rpath = resolve_rule_path(raw_r, config_file)
             for r in load_rule_file(rpath):
-                if r.id in seen or r.id in disabled:
+                if r.id in seen or r.id in disabled or not _matches(r.id):
                     continue
                 seen.add(r.id)
-                total += 1
-                color = _sev_color(r.severity)
-                scopes = ", ".join(r.scope)
-                print(f"  {color}{r.severity:7}{RESET} {BOLD}{r.id:34}{RESET} {DIM}[{scopes}]{RESET}")
-                if expand:
-                    indented = "\n".join("      " + ln for ln in translate_rule_to_definition(r).splitlines())
-                    print(f"{DIM}{indented}{RESET}\n")
+                matched_in_parser.append(r)
+
+        if not matched_in_parser and selectors:
+            continue
+
+        exts = ", ".join(pconf.extensions)
+        print(f"{BOLD}{CYAN}{parser_kind}{RESET} {DIM}({exts}) -> {', '.join(pconf.rules)}{RESET}")
+        for r in matched_in_parser:
+            total += 1
+            color = _sev_color(r.severity)
+            scopes = ", ".join(r.scope)
+            print(f"  {color}{r.severity:7}{RESET} {BOLD}{r.id:34}{RESET} {DIM}[{scopes}]{RESET}")
+            if selectors:
+                print(f"    {DIM}{r.message}{RESET}")
+                if r.fix:
+                    print(f"    {GREEN}razor:{RESET} {r.fix}")
+            if show_examples and r.examples:
+                _print_rule_examples_block(r, "    ")
+            if expand:
+                indented = "\n".join("      " + ln for ln in translate_rule_to_definition(r).splitlines())
+                print(f"{DIM}{indented}{RESET}\n")
         print()
     return 0
 
@@ -292,22 +365,28 @@ def _render_synth_entry_pretty(entry: dict[str, Any]) -> str:
     sev = str(entry["severity"])
     color = _sev_color(sev)
     scopes = ", ".join(entry.get("scope") or [])
+    cached_badge = f" {DIM}[up-to-date in {Path(entry['saved_to']).name}]{RESET}" if entry.get("cached") and entry.get("saved_to") else ""
     lines = [
-        f"{color}{sev}{RESET} {BOLD}[{entry['rule_id']}]{RESET} {DIM}({scopes}){RESET}",
+        f"{color}{sev}{RESET} {BOLD}[{entry['rule_id']}]{RESET} {DIM}({scopes}){RESET}{cached_badge}",
         f"  {DIM}{entry['message']}{RESET}",
     ]
     if entry.get("definition"):
         indented_def = "\n".join("    " + ln for ln in str(entry["definition"]).splitlines())
         lines.append(f"{DIM}{indented_def}{RESET}")
     for ex in entry.get("examples") or []:
-        att = ex.get("attempts", 1)
-        att_label = "1 attempt" if att == 1 else f"{att} attempts"
+        att = int(ex.get("attempts", 1))
+        if att == 0:
+            att_label = "verified from cache"
+        elif att == 1:
+            att_label = "verified in 1 attempt"
+        else:
+            att_label = f"verified in {att} attempts"
         if ex.get("paired_title"):
             lines.append(f"  {DIM}title:{RESET} {ex['paired_title']!r}")
         lines.append(f"  {RED}✗ bad:{RESET}   \"{ex['bad']}\"")
         lines.append(
             f"    {DIM}match:{RESET} {color}{ex['matched_text']!r}{RESET} "
-            f"{GREEN}(✓ verified in {att_label}){RESET}"
+            f"{GREEN}(✓ {att_label}){RESET}"
         )
         lines.append(f"  {GREEN}✓ razor:{RESET} \"{ex['good']}\" {DIM}(✓ 0 findings){RESET}")
     lines.append("")
@@ -354,8 +433,12 @@ def cmd_synth(args: argparse.Namespace) -> int:
     all_results: list[dict[str, Any]] = []
     printed_banner = False
     use_daemon = _use_daemon(args)
+    save = not bool(args.no_save)
+    force = bool(args.force)
+    out_arg = args.output
 
-    in_proc_ctx: tuple[Any, Any, Any, dict[str, Any]] | None = None
+    in_proc_ctx: tuple[Any, Any] | None = None
+    in_proc_llm: tuple[Any, dict[str, Any]] | None = None
 
     for spec in target_specs:
         entry: dict[str, Any] | None = None
@@ -378,6 +461,9 @@ def cmd_synth(args: argparse.Namespace) -> int:
                         "count": args.count,
                         "max_attempts": args.max_attempts,
                         "include_definition": args.show_definition,
+                        "save": save,
+                        "force": force,
+                        "output": out_arg,
                     },
                     auto_start=True,
                     model=args.model,
@@ -398,49 +484,76 @@ def cmd_synth(args: argparse.Namespace) -> int:
 
         if entry is None:
             try:
-                if in_proc_ctx is None:
-                    from occam.engine import OccamEngine
-                    from occam.synth import (
-                        make_openai_chat_callable,
-                        probe_local_llm,
-                        select_rules_for_synth,
-                    )
+                from occam.engine import OccamEngine
+                from occam.synth import (
+                    get_valid_cached_examples,
+                    make_openai_chat_callable,
+                    probe_local_llm,
+                    resolve_examples_output_path,
+                    save_rule_examples,
+                    select_rules_for_synth,
+                    synthesize_for_rule,
+                )
 
+                if in_proc_ctx is None:
                     rule_paths = [Path(p) for p in args.rules] if args.rules else None
                     cfg_path = Path(args.config) if args.config else None
                     engine = OccamEngine(model_name=args.model, rule_paths=rule_paths, config_path=cfg_path)
                     _, all_compiled = select_rules_for_synth(engine, rule_paths=rule_paths)
-                    llm_found = probe_local_llm(
-                        base_url=args.llm_url or engine.config.llm.base_url,
-                        model=args.llm_model or engine.config.llm.model,
-                        auto_start_server=True,
-                    )
-                    if llm_found is None:
-                        raise SynthError(
-                            "No local LLM server reachable (checked localhost:1234 LM Studio, :8080 llama-server, :11434 Ollama). "
-                            "Start LM Studio / llama-server or pass --llm-url."
-                        )
-                    chat_fn = make_openai_chat_callable(llm_found["base_url"], llm_found["model"])
-                    in_proc_ctx = (engine, all_compiled, chat_fn, llm_found)
+                    in_proc_ctx = (engine, all_compiled)
 
-                from occam.synth import synthesize_for_rule
-
-                engine, all_compiled, chat_fn, llm_meta = in_proc_ctx
+                engine, all_compiled = in_proc_ctx
                 spacy_model_name = f"{engine.nlp.meta.get('lang', 'en')}_{engine.nlp.meta.get('name', 'sm')}"
-                examples = synthesize_for_rule(
-                    engine,
-                    spec,
-                    chat_fn,
-                    count=args.count,
-                    max_attempts=args.max_attempts,
-                    sibling_compiled_rules=all_compiled,
+                out_path = Path(out_arg) if out_arg else None
+
+                cached = (
+                    None
+                    if force
+                    else get_valid_cached_examples(
+                        engine,
+                        spec,
+                        count=args.count,
+                        sibling_compiled_rules=all_compiled,
+                        output_path=out_path,
+                    )
                 )
+                if cached is not None:
+                    examples = cached
+                    was_cached = True
+                    saved_file = str(resolve_examples_output_path(spec, out_path))
+                else:
+                    if in_proc_llm is None:
+                        llm_found = probe_local_llm(
+                            base_url=args.llm_url or engine.config.llm.base_url,
+                            model=args.llm_model or engine.config.llm.model,
+                            auto_start_server=True,
+                        )
+                        if llm_found is None:
+                            raise SynthError(
+                                "No local LLM server reachable (checked localhost:1234 LM Studio, :8080 llama-server, :11434 Ollama). "
+                                "Start LM Studio / llama-server or pass --llm-url."
+                            )
+                        in_proc_llm = (make_openai_chat_callable(llm_found["base_url"], llm_found["model"]), llm_found)
+                    chat_fn, llm_meta = in_proc_llm
+                    examples = synthesize_for_rule(
+                        engine,
+                        spec,
+                        chat_fn,
+                        count=args.count,
+                        max_attempts=args.max_attempts,
+                        sibling_compiled_rules=all_compiled,
+                    )
+                    was_cached = False
+                    saved_file = str(save_rule_examples(spec, examples, out_path)) if save else None
+
                 entry = {
                     "rule_id": spec.id,
                     "severity": spec.severity,
                     "scope": spec.scope,
                     "message": spec.message,
                     "fix": spec.fix,
+                    "cached": was_cached,
+                    "saved_to": saved_file,
                     "examples": [ex.to_dict() for ex in examples],
                 }
                 if args.show_definition:
@@ -451,7 +564,7 @@ def cmd_synth(args: argparse.Namespace) -> int:
 
         all_results.append(entry)
         if args.format == "pretty":
-            if not printed_banner:
+            if not printed_banner and llm_meta.get("model"):
                 print(
                     f"{BOLD}Generator:{RESET} {CYAN}{llm_meta.get('model')}{RESET} "
                     f"{DIM}@ {llm_meta.get('base_url')}{RESET}  "
@@ -468,8 +581,14 @@ def cmd_synth(args: argparse.Namespace) -> int:
 
         print(yaml.safe_dump(all_results, sort_keys=False, allow_unicode=True))
     elif all_results:
-        total_pairs = sum(len(r.get("examples") or []) for r in all_results)
-        print(f"{GREEN}✓ {total_pairs} verified example pair(s) across {len(all_results)} rule(s).{RESET}")
+        fresh_n = sum(1 for r in all_results if not r.get("cached"))
+        cached_n = sum(1 for r in all_results if r.get("cached"))
+        saved_paths = sorted({str(r["saved_to"]) for r in all_results if r.get("saved_to")})
+        loc_note = f" -> {', '.join(saved_paths)}" if (save and saved_paths) else ""
+        print(
+            f"{GREEN}✓ {len(all_results)} rule(s) verified{RESET} "
+            f"{DIM}({fresh_n} synthesized, {cached_n} cached){loc_note}{RESET}"
+        )
 
     return 0
 
@@ -483,21 +602,22 @@ def _check_in_process(args: argparse.Namespace) -> list[dict[str, Any]]:
     payload: list[dict[str, Any]] = []
     for raw_target in args.paths:
         for f in engine.check_path(Path(raw_target)):
-            payload.append(
-                {
-                    "rule_id": f.rule_id,
-                    "severity": f.severity,
-                    "file": f.file,
-                    "line": f.line,
-                    "col": f.col,
-                    "scope": f.scope,
-                    "parser": f.parser,
-                    "message": f.message,
-                    "fix": f.fix,
-                    "matched_text": f.matched_text,
-                    "context_text": f.context_text,
-                }
-            )
+            rec: dict[str, Any] = {
+                "rule_id": f.rule_id,
+                "severity": f.severity,
+                "file": f.file,
+                "line": f.line,
+                "col": f.col,
+                "scope": f.scope,
+                "parser": f.parser,
+                "message": f.message,
+                "fix": f.fix,
+                "matched_text": f.matched_text,
+                "context_text": f.context_text,
+            }
+            if f.example:
+                rec["example"] = f.example
+            payload.append(rec)
     return payload
 
 
@@ -595,6 +715,27 @@ def _print_daemon_status(
             f"  {BOLD}local llm:{RESET} {CYAN}{llm_info['model']}{RESET} "
             f"{DIM}@ {llm_info['base_url']} ({vram_tag}){RESET}"
         )
+
+
+def cmd_ui(args: argparse.Namespace) -> int:
+    from occam.playground import build_frontend, serve
+
+    def log(msg: str) -> None:
+        print(f"{DIM}{msg}{RESET}" if not msg.startswith("occam ui") else f"{GREEN}✓ {msg}{RESET}", flush=True)
+
+    try:
+        build_frontend(log)
+        return serve(
+            host=args.host,
+            port=args.port,
+            model=args.model,
+            config_path=Path(args.config) if args.config else None,
+            open_browser=not args.no_open,
+            log=log,
+        )
+    except Exception as exc:
+        print(f"{RED}error:{RESET} {exc}", file=sys.stderr)
+        return 2
 
 
 def cmd_model(args: argparse.Namespace) -> int:
@@ -713,19 +854,30 @@ def main(argv: list[str] | None = None) -> int:
     p_explain.add_argument("text", help="Sentence or UI string to inspect")
     p_explain.set_defaults(func=cmd_explain)
 
-    p_rules = sub.add_parser("rules", help="List active parsers and YAML rules from occam.yaml")
+    p_rules = sub.add_parser("rules", help="List active parsers, rules, and saved examples from occam.yaml")
+    p_rules.add_argument(
+        "selectors",
+        nargs="*",
+        help="Optional rule IDs or globs to filter (e.g. prose.inanimate-habit, ui.*)",
+    )
     p_rules.add_argument("-r", "--rules", action="append", help="Inspect a specific YAML rule file")
     p_rules.add_argument(
         "--expand",
         action="store_true",
         help="Translate each YAML rule into its full expanded linguistic & metric definition",
     )
+    p_rules.add_argument(
+        "--no-examples",
+        action="store_true",
+        help="Hide saved bad/razor examples under each rule",
+    )
+    p_rules.add_argument("-f", "--format", choices=["pretty", "json"], default="pretty")
     p_rules.set_defaults(func=cmd_rules)
 
     p_synth = sub.add_parser(
         "synth",
         aliases=["examples"],
-        help="Translate YAML rules into full definitions and synthesize engine-verified examples via local LLM",
+        help="Synthesize engine-verified examples via local LLM and save to rules/examples.yaml",
     )
     p_synth.add_argument(
         "selectors",
@@ -735,10 +887,27 @@ def main(argv: list[str] | None = None) -> int:
     p_synth.add_argument("-r", "--rules", action="append", help="Override YAML rule file or directory")
     p_synth.add_argument("-n", "--count", type=int, default=1, help="Verified (bad, good) pairs per rule (default: 1)")
     p_synth.add_argument(
+        "-F",
+        "--force",
+        action="store_true",
+        help="Regenerate examples even for rules whose saved examples are already up-to-date",
+    )
+    p_synth.add_argument(
+        "--no-save",
+        action="store_true",
+        help="Print synthesized examples without writing to examples.yaml",
+    )
+    p_synth.add_argument(
+        "-o",
+        "--output",
+        default=None,
+        help="Explicit path for saved examples.yaml (default: <rule_dir>/examples.yaml)",
+    )
+    p_synth.add_argument(
         "--max-attempts",
         type=int,
-        default=4,
-        help="Max closed-loop spaCy repair rounds per rule (default: 4)",
+        default=6,
+        help="Max closed-loop spaCy repair rounds per rule (default: 6)",
     )
     p_synth.add_argument(
         "-d",
@@ -785,6 +954,12 @@ def main(argv: list[str] | None = None) -> int:
     p_m_restart.add_argument("-f", "--format", choices=["pretty", "json"], default="pretty")
 
     p_model.set_defaults(func=cmd_model)
+
+    p_ui = sub.add_parser("ui", help="Open the browser playground: paste text, see findings highlighted")
+    p_ui.add_argument("--host", default="127.0.0.1")
+    p_ui.add_argument("-p", "--port", type=int, default=4747, help="Port (falls forward if busy; default: 4747)")
+    p_ui.add_argument("--no-open", action="store_true", help="Do not open a browser tab")
+    p_ui.set_defaults(func=cmd_ui)
 
     args = parser.parse_args(raw_args)
     return int(args.func(args))

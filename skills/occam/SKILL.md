@@ -62,24 +62,26 @@ occam explain "Each new model produces fewer of them, and the ones that remain a
 
 Prints the `spaCy` dependency tree, Occam DSL token aliases (`{root, finite_verb, noun, relative_clause, ...}`), and all sentence metrics (`words`, `clauses`, `coord_clauses`, `tricolons`, `colon_list_items`, `person_whiplash`, `same_noun_count`, etc.). Run before writing or debugging YAML rules.
 
-### 4. List or expand rules (`rules`)
+### 4. List rules and pre-verified examples (`rules`)
 
 ```bash
-occam rules                  # active parsers and rules
-occam rules --expand         # decompile rules into full plain-English & metric definitions
-occam rules -r my_rules.yaml
+occam rules                         # active parsers, rules, and saved bad/razor examples
+occam rules ui.* prose.trailing-*   # filter to specific rule IDs or globs with full messages
+occam rules --expand prose.*        # decompile YAML rules into plain-English & metric definitions
+occam rules --no-examples           # compact rule ID listing
+occam rules -f json                 # structured JSON including examples
 ```
 
-### 5. Synthesize verified rule examples (`synth` / `examples`)
+### 5. Author tool — synthesize & save examples (`synth` / `examples`)
+
+Primarily for rulepack authors when adding or editing YAML rules. Generates `(bad, razor)` pairs via a local OpenAI-compatible LLM (`127.0.0.1:1234` LM Studio, `:8080` `llama-server`, `:11434` Ollama) and verifies every candidate through `OccamEngine`. Verified pairs save to `rules/examples.yaml` keyed by `rule_hash` so unchanged rules stay cached.
 
 ```bash
-occam synth -d prose.*                           # print expanded rule definitions only (no LLM)
-occam synth prose.trailing-the-way               # generate engine-verified (bad, razor) pair via local LLM
-occam examples -n 2 --show-definition ui.*       # alias `examples`; 2 verified pairs per rule
-occam synth -f json --llm-url http://127.0.0.1:1234 --llm-model auto typst.*
+occam synth                         # synthesize only new/modified rules & update rules/examples.yaml
+occam synth -F prose.inanimate-habit # force-regenerate a rule's saved example
+occam synth --no-save ui.*          # preview without writing to disk
+occam synth -d prose.*              # print expanded rule definitions only (no LLM needed)
 ```
-
-Auto-discovers local OpenAI-compatible servers (`127.0.0.1:1234` LM Studio, `:8080` `llama-server`, `:11434` Ollama) and verifies every candidate through `OccamEngine` (`bad` must fire the rule; `razor` must fire `0` findings).
 
 ### 6. Manage the warm model daemon (`model`)
 

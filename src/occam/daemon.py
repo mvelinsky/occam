@@ -608,21 +608,22 @@ class _OccamRPCRequestHandler(socketserver.StreamRequestHandler):
             findings = []
             for rp in raw_paths:
                 for f in engine.check_path(Path(rp), base_dir=cwd):
-                    findings.append(
-                        {
-                            "rule_id": f.rule_id,
-                            "severity": f.severity,
-                            "file": f.file,
-                            "line": f.line,
-                            "col": f.col,
-                            "scope": f.scope,
-                            "parser": f.parser,
-                            "message": f.message,
-                            "fix": f.fix,
-                            "matched_text": f.matched_text,
-                            "context_text": f.context_text,
-                        }
-                    )
+                    finding_dict: dict[str, Any] = {
+                        "rule_id": f.rule_id,
+                        "severity": f.severity,
+                        "file": f.file,
+                        "line": f.line,
+                        "col": f.col,
+                        "scope": f.scope,
+                        "parser": f.parser,
+                        "message": f.message,
+                        "fix": f.fix,
+                        "matched_text": f.matched_text,
+                        "context_text": f.context_text,
+                    }
+                    if f.example:
+                        finding_dict["example"] = f.example
+                    findings.append(finding_dict)
             return {
                 "ok": True,
                 "model": actual_name,
@@ -667,8 +668,11 @@ class _OccamRPCRequestHandler(socketserver.StreamRequestHandler):
             from occam.engine import OccamEngine
             from occam.synth import (
                 SynthError,
+                get_valid_cached_examples,
                 make_openai_chat_callable,
                 probe_local_llm,
+                resolve_examples_output_path,
+                save_rule_examples,
                 select_rules_for_synth,
                 synthesize_for_rule,
                 translate_rule_to_definition,
@@ -681,6 +685,12 @@ class _OccamRPCRequestHandler(socketserver.StreamRequestHandler):
             rule_paths = (
                 [(Path(r) if Path(r).is_absolute() else (cwd / r)) for r in raw_rules]
                 if raw_rules
+                else None
+            )
+            raw_out = req.get("output")
+            output_path = (
+                (Path(raw_out) if Path(raw_out).is_absolute() else (cwd / raw_out))
+                if raw_out
                 else None
             )
 
@@ -702,38 +712,65 @@ class _OccamRPCRequestHandler(socketserver.StreamRequestHandler):
             if not target_specs:
                 raise SynthError(f"No rules matched selector(s): {selectors}")
 
-            llm_info = probe_local_llm(
-                base_url=req.get("llm_url") or cfg.llm.base_url,
-                model=req.get("llm_model") or cfg.llm.model,
-                auto_start_server=True,
-            )
-            if llm_info is None:
-                raise SynthError(
-                    "No local LLM server reachable (checked localhost:1234 LM Studio, :8080 llama-server, :11434 Ollama). "
-                    "Start LM Studio / llama-server or pass --llm-url."
-                )
-
-            chat_fn = make_openai_chat_callable(llm_info["base_url"], llm_info["model"])
             count = int(req.get("count") or 1)
-            max_attempts = int(req.get("max_attempts") or 4)
+            max_attempts = int(req.get("max_attempts") or 6)
             include_def = bool(req.get("include_definition"))
+            save = bool(req.get("save", True))
+            force = bool(req.get("force", False))
+
+            llm_info: dict[str, Any] | None = None
+            chat_fn = None
 
             results = []
             for spec in target_specs:
-                examples = synthesize_for_rule(
-                    engine,
-                    spec,
-                    chat_fn,
-                    count=count,
-                    max_attempts=max_attempts,
-                    sibling_compiled_rules=all_compiled,
+                cached = (
+                    None
+                    if force
+                    else get_valid_cached_examples(
+                        engine,
+                        spec,
+                        count=count,
+                        sibling_compiled_rules=all_compiled,
+                        output_path=output_path,
+                    )
                 )
+                if cached is not None:
+                    examples = cached
+                    was_cached = True
+                    saved_file = str(resolve_examples_output_path(spec, output_path))
+                else:
+                    if chat_fn is None:
+                        llm_info = probe_local_llm(
+                            base_url=req.get("llm_url") or cfg.llm.base_url,
+                            model=req.get("llm_model") or cfg.llm.model,
+                            auto_start_server=True,
+                        )
+                        if llm_info is None:
+                            raise SynthError(
+                                "No local LLM server reachable (checked localhost:1234 LM Studio, :8080 llama-server, :11434 Ollama). "
+                                "Start LM Studio / llama-server or pass --llm-url."
+                            )
+                        chat_fn = make_openai_chat_callable(llm_info["base_url"], llm_info["model"])
+
+                    examples = synthesize_for_rule(
+                        engine,
+                        spec,
+                        chat_fn,
+                        count=count,
+                        max_attempts=max_attempts,
+                        sibling_compiled_rules=all_compiled,
+                    )
+                    was_cached = False
+                    saved_file = str(save_rule_examples(spec, examples, output_path)) if save else None
+
                 entry: dict[str, Any] = {
                     "rule_id": spec.id,
                     "severity": spec.severity,
                     "scope": spec.scope,
                     "message": spec.message,
                     "fix": spec.fix,
+                    "cached": was_cached,
+                    "saved_to": saved_file,
                     "examples": [ex.to_dict() for ex in examples],
                 }
                 if include_def:
@@ -743,7 +780,7 @@ class _OccamRPCRequestHandler(socketserver.StreamRequestHandler):
             return {
                 "ok": True,
                 "spacy_model": actual_name,
-                "llm": llm_info,
+                "llm": llm_info or {},
                 "results": results,
             }
 

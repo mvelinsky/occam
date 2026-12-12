@@ -1,0 +1,132 @@
+@import "tailwindcss";
+@plugin "@tailwindcss/typography";
+
+@theme {
+  --font-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  --color-error: #fb7185;
+  --color-warning: #fbbf24;
+  --color-info: #38bdf8;
+  --color-good: #6ee7b7;
+}
+
+:root {
+  color-scheme: dark;
+  background: #09090b;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+}
+
+body {
+  @apply bg-zinc-950 font-sans text-zinc-300;
+}
+
+::selection {
+  background: rgb(255 255 255 / 0.14);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(63 63 70 / 0.6) transparent;
+}
+
+.sev-error {
+  --sev: var(--color-error);
+}
+.sev-warning {
+  --sev: var(--color-warning);
+}
+.sev-info {
+  --sev: var(--color-info);
+}
+
+/* Shared metrics for the mirrored editor layers: any drift misplaces highlights. */
+.editor-text {
+  margin: 0;
+  border: 0;
+  padding: 0;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  word-break: normal;
+  tab-size: 4;
+  font-variant-ligatures: none;
+  letter-spacing: normal;
+}
+.editor-prose {
+  font-family: var(--font-sans);
+  font-size: 16.5px;
+  line-height: 1.8;
+}
+.editor-code {
+  font-family: var(--font-mono);
+  font-size: 13.5px;
+  line-height: 1.75;
+}
+
+.mark {
+  --tint: 13%;
+  border-radius: 2px;
+  background: color-mix(in oklab, var(--sev) var(--tint), transparent);
+  text-decoration-line: underline;
+  text-decoration-color: color-mix(in oklab, var(--sev) 85%, transparent);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 4px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease,
+    opacity 120ms ease;
+}
+.mark.stacked {
+  --tint: 20%;
+}
+.mark.hot {
+  --tint: 26%;
+  color: #fafafa;
+}
+.mark.cold {
+  --tint: 6%;
+  text-decoration-color: color-mix(in oklab, var(--sev) 40%, transparent);
+}
+/* Whole-sentence findings (metric rules) stay quiet so token-level evidence reads first. */
+.mark.wide {
+  --tint: 0%;
+  text-decoration-thickness: 1px;
+  text-decoration-color: color-mix(in oklab, var(--sev) 55%, transparent);
+}
+.mark.wide.hot {
+  --tint: 9%;
+  text-decoration-color: var(--sev);
+}
+.mark.wide.cold {
+  text-decoration-color: color-mix(in oklab, var(--sev) 25%, transparent);
+}
+
+.editor-input {
+  color: transparent;
+  caret-color: #fafafa;
+  background: transparent;
+  outline: none;
+  resize: none;
+  overflow: hidden;
+}
+.editor-input::selection {
+  color: transparent;
+  background: rgb(255 255 255 / 0.13);
+}
+
+.prose pre code {
+  background: transparent;
+  padding: 0;
+}
+
+kbd {
+  @apply rounded border border-zinc-800 bg-zinc-900 px-1 font-mono text-[10px] text-zinc-400;
+}

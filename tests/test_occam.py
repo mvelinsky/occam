@@ -6,10 +6,13 @@ from occam.daemon import get_daemon_status, stop_daemon
 from occam.engine import OccamEngine, load_rules
 from occam.extract import extract_markdown, extract_typst, extract_ui_markup
 from occam.synth import (
+    get_valid_cached_examples,
     rule_needs_multi_slot_view,
     rule_needs_paired_title,
+    save_rule_examples,
     synthesize_for_rule,
     translate_rule_to_definition,
+    verify_example_pair,
 )
 
 
@@ -325,5 +328,111 @@ def test_closed_loop_synth_verifier_repairs_failed_candidates() -> None:
         count=1,
     )
     assert sweep_examples[0].verified is True
+
+
+def test_all_saved_examples_in_examples_yaml_are_present_and_verified(capsys) -> None:
+    specs = load_rules()
+    assert len(specs) >= 20
+
+    for spec in specs:
+        assert spec.examples, f"Rule {spec.id} is missing saved examples in rules/examples.yaml"
+        for ex in spec.examples:
+            matched = verify_example_pair(
+                ENGINE,
+                spec,
+                ex.bad,
+                ex.good,
+                paired_title=ex.paired_title,
+            )
+            assert matched is not None, f"Saved example for {spec.id} failed engine verification: {ex}"
+
+    # Verify `occam rules` surfaces saved examples in both pretty and JSON output
+    assert cli_main(["rules", "-f", "json", "ui.no-verbs-in-kpi"]) == 0
+    rules_json = json.loads(capsys.readouterr().out)
+    assert len(rules_json) == 1
+    assert rules_json[0]["examples"][0]["good"] == "0 rejections"
+
+    assert cli_main(["rules", "prose.inline-colon-list"]) == 0
+    pretty_rules = capsys.readouterr().out
+    assert "prose.inline-colon-list" in pretty_rules
+    assert "✗" in pretty_rules and "✓" in pretty_rules
+
+
+def test_synth_sidecar_persistence_and_rule_hash_invalidation(tmp_path: Path, capsys) -> None:
+    rule_file = tmp_path / "custom.yaml"
+    rule_file.write_text(
+        "rules:\n"
+        "  - id: custom.no-foo\n"
+        "    scope: [prose.*]\n"
+        "    severity: error\n"
+        "    tree: \"'foo'\"\n"
+        "    message: 'Do not say foo.'\n"
+        "    fix: 'Use bar.'\n",
+        encoding="utf-8",
+    )
+
+    custom_engine = OccamEngine(rule_paths=[rule_file])
+    spec_v1 = load_rules([rule_file])[0]
+    ex_v1 = synthesize_for_rule(
+        custom_engine,
+        spec_v1,
+        lambda _m, _t: json.dumps({"candidates": [{"bad": "The foo failed.", "good": "The bar failed."}]}),
+    )
+    saved_path = save_rule_examples(spec_v1, ex_v1)
+    assert saved_path == tmp_path / "examples.yaml"
+    assert saved_path.is_file()
+
+    # Cache hit when rule definition is unchanged
+    cached = get_valid_cached_examples(custom_engine, spec_v1, count=1)
+    assert cached is not None
+    assert cached[0].attempts == 0
+    assert cached[0].bad == "The foo failed."
+
+    # Findings from `occam check` now carry `example` loaded automatically from `examples.yaml`
+    doc = tmp_path / "draft.md"
+    doc.write_text("Another foo appeared.\n", encoding="utf-8")
+    assert cli_main(["--no-daemon", "check", "-r", str(rule_file), "-f", "json", str(doc)]) == 1
+    findings = json.loads(capsys.readouterr().out)
+    assert findings[0]["example"]["good"] == "The bar failed."
+
+    # Editing the rule's tree invalidates `rule_hash` so stale examples are rejected
+    rule_file.write_text(
+        "rules:\n"
+        "  - id: custom.no-foo\n"
+        "    scope: [prose.*]\n"
+        "    severity: error\n"
+        "    tree: \"'baz'\"\n"
+        "    message: 'Do not say baz.'\n",
+        encoding="utf-8",
+    )
+    spec_v2 = load_rules([rule_file])[0]
+    assert get_valid_cached_examples(OccamEngine(rule_paths=[rule_file]), spec_v2, count=1) is None
+
+
+def test_catches_comma_plus_hollow_one_it_and_except_competitor_without_false_positives() -> None:
+    bad_para = (
+        "New read-only analytics role, plus a team-scoped manager version. "
+        "Every competitor except Cursor has one, and Cursor admins complain about it."
+    )
+    good_para = (
+        "Add a read-only analytics mode with a team-scoped manager version. "
+        "Cursor admins complain it's missing, and every competitor already has it."
+    )
+    legit_edge_cases = (
+        "Latency is 12ms, plus or minus 2ms across regions.\n\n"
+        "Each worker has one socket, and the supervisor polls for it.\n\n"
+        "Every node except the root has a parent pointer.\n\n"
+        "Every browser except Safari supports this CSS property.\n"
+    )
+
+    bad_hits = {f.rule_id for f in ENGINE.check_slots(extract_markdown(bad_para, "bad.md"))}
+    assert "prose.comma-plus-bolton" in bad_hits
+    assert "prose.hollow-one-it-seesaw" in bad_hits
+    assert "prose.except-competitor-foil" in bad_hits
+
+    assert ENGINE.check_slots(extract_markdown(good_para, "good.md")) == []
+    assert ENGINE.check_slots(extract_markdown(legit_edge_cases, "legit.md")) == []
+
+
 
 

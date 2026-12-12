@@ -416,6 +416,7 @@ _PROP_STRING_RE = re.compile(
     r"\b(?P<prop>title|subtitle|description|label|caption|footer|sublabel)\s*=\s*(?:[\"'](?P<val>[^\"']+)[\"']|\{\s*[\"'](?P<jval>[^\"']+)[\"']\s*\})"
 )
 _INNER_TAGS_RE = re.compile(r"<[^>]+>")
+_CONTAINER_SLOTS = {"card", "header", "page-header", "section", "chart"}
 _JSX_EXPR_RE = re.compile(r"\{([^{}]+)\}")
 
 
@@ -457,15 +458,22 @@ def extract_ui_markup(
     slots: list[TextSlot] = []
     recent_title: tuple[int, str] | None = None
 
-    for match in tag_re.finditer(cleaned_source):
+    pos = 0
+    while (match := tag_re.search(cleaned_source, pos)) is not None:
         raw_slot = match.group("slot")
         attrs = match.group("attrs")
         is_self = match.group("self") is not None
         body = match.group("body") or ""
         line, col = _offset_to_line_col(cleaned_source, match.start())
 
+        # Containers can wrap their own tagged children; resume scanning inside them.
+        is_container = raw_slot in _CONTAINER_SLOTS and not is_self
+        pos = match.end("attrs") + 1 if is_container else match.end()
+        if is_container and tag_re.search(body):
+            body = ""
+
         prop_matches = list(_PROP_STRING_RE.finditer(attrs))
-        if prop_matches and (is_self or raw_slot in {"card", "header", "page-header", "section", "chart"}):
+        if prop_matches and (is_self or is_container):
             props: dict[str, tuple[str, int]] = {}
             for pm in prop_matches:
                 val = pm.group("val") if pm.group("val") is not None else pm.group("jval")

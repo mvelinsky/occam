@@ -5,6 +5,7 @@ from __future__ import annotations
 import ast
 from dataclasses import asdict, dataclass
 from fnmatch import fnmatch
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -15,9 +16,18 @@ import urllib.error
 import urllib.request
 from typing import Any, Callable
 
+import yaml
+
 from occam.dsl import compile_tree_dsl
-from occam.engine import CompiledCondition, CompiledRule, OccamEngine, RuleSpec
-from occam.extract import TextSlot
+from occam.engine import (
+    CompiledCondition,
+    CompiledRule,
+    OccamEngine,
+    RuleSpec,
+    default_rules_dir,
+    examples_sidecar_for_rule_file,
+)
+from occam.extract import TextSlot, extract_markdown
 from occam.metrics import HUMAN_ROLE_LEMMAS, SECOND_PERSON_WORDS, compute_span_metrics
 
 ChatCallable = Callable[[list[dict[str, str]], float], str]
@@ -299,10 +309,14 @@ def describe_metric_expr(expr: str) -> str:
 def resolve_canonical_slot_kind(spec: RuleSpec) -> tuple[str, str, str]:
     """Return (concrete_scope, parser_kind, human_description) for a RuleSpec."""
     first = spec.scope[0] if spec.scope else "prose.body"
+    is_typst_rule = spec.id.startswith("typst.") or (
+        spec._source_file is not None and spec._source_file.stem == "typst"
+    )
+    prose_parser = "typst" if is_typst_rule else "markdown"
     if first == "prose.heading":
         return (
             "prose.heading",
-            "markdown",
+            prose_parser,
             "Section or document heading text (plain heading words without leading '#' characters)",
         )
     if first == "prose.caption":
@@ -314,7 +328,7 @@ def resolve_canonical_slot_kind(spec: RuleSpec) -> tuple[str, str, str]:
     if first.startswith("prose."):
         return (
             "prose.body",
-            "markdown",
+            prose_parser,
             "Technical prose body sentence (realistic documentation, engineering, or paper prose)",
         )
     if first in {"ui.kpi", "ui.stat", "ui.badge"}:
@@ -603,6 +617,11 @@ def _build_slots_for_text(
     paired_title: str | None = None,
     multi_slot_view: bool = False,
 ) -> list[TextSlot]:
+    if concrete_scope == "prose.body" and "\n" in text:
+        md_slots = extract_markdown(text, "synth_view")
+        if md_slots:
+            return md_slots
+
     parts = [p.strip() for p in text.split("|") if p.strip()] if multi_slot_view and "|" in text else [text.strip()]
     return [
         TextSlot(
@@ -687,12 +706,17 @@ def _diagnose_bad_miss(
             shown_keys = sorted(referenced_metrics | {"words", "clauses", "finite_verbs"})
             m_summary = ", ".join(f"{k}={metrics[k]}" for k in shown_keys if k in metrics)
             lines.append(f"    Computed metrics: {m_summary}")
-            tok_summary = " ".join(
-                f"{t.text}[@{t.lemma_},{t.pos_},{t.tag_},>{t.dep_}<-{t.head.text}]"
-                for t in unit
-                if not t.is_space
+            has_tree_cond = any(
+                c.spec.tree is not None or c.spec.not_tree is not None
+                for c in [*crule.all_conds, *crule.any_conds]
             )
-            lines.append(f"    spaCy parse: {tok_summary}")
+            if has_tree_cond:
+                tok_summary = " ".join(
+                    f"{t.text}[@{t.lemma_},{t.pos_},{t.tag_},>{t.dep_}<-{t.head.text}]"
+                    for t in unit
+                    if not t.is_space
+                )
+                lines.append(f"    spaCy parse: {tok_summary}")
     return "\n".join(lines)
 
 
@@ -767,7 +791,7 @@ def synthesize_for_rule(
     chat_fn: ChatCallable,
     *,
     count: int = 1,
-    max_attempts: int = 4,
+    max_attempts: int = 6,
     sibling_compiled_rules: list[CompiledRule] | None = None,
 ) -> list[SynthesizedExample]:
     concrete_scope, parser_kind, _ = resolve_canonical_slot_kind(spec)
@@ -785,11 +809,12 @@ def synthesize_for_rule(
     multi_view = rule_needs_multi_slot_view(spec)
     batch_size = max(2, count + 1)
 
-    messages = _build_initial_messages(
+    base_messages = _build_initial_messages(
         spec,
         [r.spec for r in scope_rules],
         batch_size=batch_size,
     )
+    messages = list(base_messages)
 
     verified: list[SynthesizedExample] = []
     seen_bad: set[str] = set()
@@ -877,18 +902,19 @@ def synthesize_for_rule(
         last_diagnostics = attempt_failures[:2]
         still_needed = count - len(verified)
         feedback = "\n\n".join(last_diagnostics)
-        messages.append({"role": "assistant", "content": raw_reply})
-        messages.append(
+        messages = [
+            *base_messages,
+            {"role": "assistant", "content": raw_reply},
             {
                 "role": "user",
                 "content": (
                     f"Occam's spaCy verifier rejected the candidates above. Exact parse & metric diagnostics:\n\n"
                     f"{feedback}\n\n"
-                    f"Fix the exact failed condition(s) above and return {max(2, still_needed + 1)} new JSON candidates "
-                    f'in `{{"candidates": [...]}}`.'
+                    f"Fix the exact failed condition(s) above (overshoot word/item thresholds comfortably so you aren't short by 1 token) "
+                    f"and return {max(2, still_needed + 1)} new JSON candidates in `{{\"candidates\": [...]}}`."
                 ),
-            }
-        )
+            },
+        ]
 
     detail = "\n".join(last_diagnostics) if last_diagnostics else "No valid candidates produced."
     raise SynthError(
@@ -931,3 +957,193 @@ def select_rules_for_synth(
         ):
             matched.append(spec)
     return matched, all_compiled
+
+
+# ---------------------------------------------------------------------------
+# 4. Persistent `examples.yaml` Storage, Rule Hashing, and Cache Verification
+# ---------------------------------------------------------------------------
+
+
+def compute_rule_hash(spec: RuleSpec) -> str:
+    payload = {
+        "id": spec.id,
+        "scope": list(spec.scope),
+        "level": spec.level,
+        "once_per_file": spec.once_per_file,
+        "all": [{"tree": c.tree, "not_tree": c.not_tree, "metric": c.metric} for c in spec.all],
+        "any": [{"tree": c.tree, "not_tree": c.not_tree, "metric": c.metric} for c in spec.any],
+        "allow": list(spec.allow),
+    }
+    encoded = json.dumps(payload, sort_keys=True).encode("utf-8")
+    return hashlib.sha1(encoded).hexdigest()[:12]
+
+
+def resolve_examples_output_path(spec: RuleSpec, explicit_output: Path | None = None) -> Path:
+    if explicit_output is not None:
+        return explicit_output.resolve()
+    if spec._source_file is not None:
+        return examples_sidecar_for_rule_file(spec._source_file)
+    return default_rules_dir() / "examples.yaml"
+
+
+def verify_example_pair(
+    engine: OccamEngine,
+    spec: RuleSpec,
+    bad_txt: str,
+    good_txt: str,
+    *,
+    paired_title: str | None = None,
+    sibling_compiled_rules: list[CompiledRule] | None = None,
+) -> str | None:
+    """Return `matched_text` if `bad_txt` fires `spec.id` and `good_txt` fires 0 rules, else None."""
+    concrete_scope, parser_kind, _ = resolve_canonical_slot_kind(spec)
+    target_crule = CompiledRule(spec, engine.nlp.vocab)
+
+    if sibling_compiled_rules is not None:
+        scope_rules = [r for r in sibling_compiled_rules if r.matches_scope(concrete_scope)]
+    else:
+        parser_rules = engine.rules_for_parser(parser_kind)  # type: ignore[arg-type]
+        scope_rules = [r for r in parser_rules if r.matches_scope(concrete_scope)]
+    if all(r.spec.id != spec.id for r in scope_rules):
+        scope_rules = [target_crule, *scope_rules]
+
+    multi_view = rule_needs_multi_slot_view(spec)
+    bad_slots = _build_slots_for_text(
+        bad_txt,
+        concrete_scope=concrete_scope,
+        parser_kind=parser_kind,
+        paired_title=paired_title,
+        multi_slot_view=multi_view,
+    )
+    good_slots = _build_slots_for_text(
+        good_txt,
+        concrete_scope=concrete_scope,
+        parser_kind=parser_kind,
+        paired_title=paired_title,
+        multi_slot_view=multi_view,
+    )
+    if not bad_slots or not good_slots:
+        return None
+
+    bad_findings = engine.check_slots(bad_slots, override_rules=[target_crule])
+    target_hits = [f for f in bad_findings if f.rule_id == spec.id]
+    if not target_hits:
+        return None
+
+    good_findings = engine.check_slots(good_slots, override_rules=scope_rules)
+    if good_findings:
+        return None
+
+    return target_hits[0].matched_text
+
+
+def get_valid_cached_examples(
+    engine: OccamEngine,
+    spec: RuleSpec,
+    *,
+    count: int = 1,
+    sibling_compiled_rules: list[CompiledRule] | None = None,
+    output_path: Path | None = None,
+) -> list[SynthesizedExample] | None:
+    target_file = resolve_examples_output_path(spec, output_path)
+    if not target_file.is_file():
+        return None
+    try:
+        raw = yaml.safe_load(target_file.read_text(encoding="utf-8")) or {}
+    except (OSError, yaml.YAMLError):
+        return None
+    if not isinstance(raw, dict):
+        return None
+    examples_map = raw.get("examples")
+    if not isinstance(examples_map, dict):
+        return None
+    entry = examples_map.get(spec.id)
+    if not isinstance(entry, dict) or entry.get("rule_hash") != compute_rule_hash(spec):
+        return None
+    items = entry.get("items")
+    if not isinstance(items, list) or len(items) < count:
+        return None
+
+    concrete_scope, parser_kind, _ = resolve_canonical_slot_kind(spec)
+    verified: list[SynthesizedExample] = []
+    for item in items[:count]:
+        if not isinstance(item, dict):
+            return None
+        bad = str(item.get("bad") or "").strip()
+        good = str(item.get("good") or "").strip()
+        title = str(item.get("title") or item.get("paired_title") or "").strip() or None
+        if not bad or not good:
+            return None
+        matched = verify_example_pair(
+            engine,
+            spec,
+            bad,
+            good,
+            paired_title=title,
+            sibling_compiled_rules=sibling_compiled_rules,
+        )
+        if matched is None:
+            return None
+        verified.append(
+            SynthesizedExample(
+                rule_id=spec.id,
+                scope=concrete_scope,
+                parser=parser_kind,
+                bad=bad,
+                good=good,
+                matched_text=matched,
+                verified=True,
+                attempts=0,
+                paired_title=title,
+            )
+        )
+    return verified
+
+
+def save_rule_examples(
+    spec: RuleSpec,
+    examples: list[SynthesizedExample],
+    output_path: Path | None = None,
+) -> Path:
+    target_file = resolve_examples_output_path(spec, output_path)
+    target_file.parent.mkdir(parents=True, exist_ok=True)
+
+    existing_examples: dict[str, Any] = {}
+    if target_file.is_file():
+        try:
+            loaded = yaml.safe_load(target_file.read_text(encoding="utf-8")) or {}
+            if isinstance(loaded, dict) and isinstance(loaded.get("examples"), dict):
+                existing_examples = dict(loaded["examples"])
+        except (OSError, yaml.YAMLError):
+            existing_examples = {}
+
+    serialized_items: list[dict[str, str]] = []
+    for ex in examples:
+        rec: dict[str, str] = {}
+        if ex.paired_title:
+            rec["title"] = ex.paired_title
+        rec["bad"] = ex.bad
+        rec["good"] = ex.good
+        rec["matched_text"] = ex.matched_text
+        serialized_items.append(rec)
+
+    existing_examples[spec.id] = {
+        "rule_hash": compute_rule_hash(spec),
+        "items": serialized_items,
+    }
+
+    header = (
+        "# Auto-generated and engine-verified by `occam synth`.\n"
+        "# Loaded automatically by `occam rules` and `occam check`.\n\n"
+    )
+    body = yaml.safe_dump(
+        {"examples": existing_examples},
+        sort_keys=False,
+        allow_unicode=True,
+        width=100,
+    )
+    tmp = target_file.parent / f".{target_file.name}.{os.getpid()}.tmp"
+    tmp.write_text(header + body, encoding="utf-8")
+    os.replace(tmp, target_file)
+    return target_file
+

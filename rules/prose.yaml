@@ -92,3 +92,27 @@ rules:
     tree: "'and|so' .. 'you' < @decide|choose|control|own|focus"
     message: "RLHF billboard closer (', and you decide how...') patting the reader on the head."
     fix: "Delete the closing clause completely."
+
+  - id: prose.comma-plus-bolton
+    scope: [prose.body]
+    severity: warning
+    all:
+      - tree: "',' . 'plus'"
+      - not_tree: "'plus' . 'or' . 'minus'"
+    message: "Chatty ', plus ...' bolt-on tacks a spare noun phrase onto the tail instead of subordinating it."
+    fix: "Replace ', plus' with 'with' or 'and', or split into two sentences."
+
+  - id: prose.hollow-one-it-seesaw
+    scope: [prose.body]
+    severity: error
+    tree: "'one' . ',' . 'and|but|so' .. lexical_verb >prep 'about|for|of|with|over' >pobj 'it|them|that'"
+    message: "Hollow '... one, and <subj> <verb> about it' seesaw starves both clauses on ghost pointers so 'it' flips meaning mid-sentence."
+    fix: "State the condition directly ('complain it's missing') and keep 'it' pointing to one referent."
+
+  - id: prose.except-competitor-foil
+    scope: [prose.body]
+    severity: warning
+    tree: "'every|all|each' < @competitor|rival|vendor|peer|alternative|player|tool|platform >> 'except|but|besides' >> proper_noun"
+    message: "'Every competitor except <Product>' puts rivals in the subject slot instead of leading with user pain."
+    fix: "Lead with your users' problem and close with ', and every competitor already has it'."
+

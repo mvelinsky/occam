@@ -1,0 +1,176 @@
+# Auto-generated and engine-verified by `occam synth`.
+# Loaded automatically by `occam rules` and `occam check`.
+
+examples:
+  prose.heading-pronoun-or-clause:
+    rule_hash: 5dd92335790e
+    items:
+    - bad: Where they disagree about system architecture
+      good: Disagreements
+      matched_text: they
+  prose.inanimate-habit:
+    rule_hash: e06c25f6a2e8
+    items:
+    - bad: The documentation contains a belief of file that the user must read every line before execution,
+        causing unexpected behavior when the script processes large datasets.
+      good: The documentation states that users must read every line before execution, causing unexpected
+        behavior when the script processes large datasets.
+      matched_text: belief of file
+  prose.trailing-the-way:
+    rule_hash: 27b3520d63cf
+    items:
+    - bad: The documentation explains how to configure the database server, the way it handles connection
+        pooling requires careful tuning for production workloads.
+      good: The documentation explains how to configure the database server. It handles connection pooling,
+        which requires careful tuning for production workloads.
+      matched_text: ', the way it handles'
+  prose.eli5-same-echo:
+    rule_hash: ab33eb8919ec
+    items:
+    - bad: The same input always produces the same output, which is why deterministic systems are so reliable
+        for production pipelines.
+      good: Deterministic systems produce identical outputs from identical inputs, making them reliable
+        for production pipelines.
+      matched_text: The same input always produces the same output, which is why deterministic systems
+        are so reliable for production pipelines.
+  prose.clause-centipede:
+    rule_hash: a226467556de
+    items:
+    - bad: The build pipeline compiles the modules, and the test suite runs against them, so the deployment
+        script pushes to production if all checks pass.
+      good: The build pipeline compiles the modules. The test suite runs against them, and the deployment
+        script pushes to production if all checks pass.
+      matched_text: The build pipeline compiles the modules, and the test suite runs against them, so
+        the deployment script pushes to production if all checks pass.
+  prose.inline-colon-list:
+    rule_hash: 198e9970e391
+    items:
+    - bad: 'The system validates input by checking three conditions after the colon: the email must contain
+        an ''@'' symbol, the domain must have at least two dots, and the username cannot exceed thirty
+        characters.'
+      good: 'The system validates input by checking three conditions:
+
+        - The email must contain an ''@'' symbol
+
+        - The domain must have at least two dots
+
+        - The username cannot exceed thirty characters'
+      matched_text: 'The system validates input by checking three conditions after the colon: the email
+        must contain an ''@'' symbol, the domain must have at least two dots, and the username cannot
+        exceed thirty characters.'
+  prose.pleonasm-recurring-tell:
+    rule_hash: b5467c41a812
+    items:
+    - bad: The system logs contain recurring tells about how users consistently navigate the dashboard
+        in predictable patterns.
+      good: The system logs show how users navigate the dashboard in predictable patterns.
+      matched_text: recurring tells
+  prose.anaphor-seesaw:
+    rule_hash: f72713bc85ba
+    items:
+    - bad: The ones that fail validation are flagged, and the ones for the rest get logged separately.
+      good: Failed validations are flagged, while remaining items are logged separately.
+      matched_text: for the rest
+  prose.craftsman-idiom:
+    rule_hash: dec8df536a5a
+    items:
+    - bad: The model's performance is harder to spot by eye when debugging edge cases in production.
+      good: The model's performance is harder to spot when debugging edge cases in production.
+      matched_text: by eye
+  prose.person-whiplash:
+    rule_hash: 35b58f6675a3
+    items:
+    - bad: When you configure the API gateway, an admin must verify that each route has a valid timeout
+        setting before deploying to production.
+      good: Configure the API gateway, then verify each route has a valid timeout setting before deploying
+        to production.
+      matched_text: When you configure the API gateway, an admin must verify that each route has a valid
+        timeout setting before deploying to production.
+  prose.empowerment-closer:
+    rule_hash: 45cd73e05753
+    items:
+    - bad: The system automatically logs all user interactions, and you decide how to interpret the resulting
+        behavioral patterns for your research.
+      good: The system automatically logs all user interactions.
+      matched_text: and you decide
+  typst.meta-signposting:
+    rule_hash: 35c3939b5280
+    items:
+    - bad: As we will show later in Section 3, the proposed algorithm achieves linear time complexity
+        for sparse matrix operations.
+      good: The proposed algorithm achieves linear time complexity for sparse matrix operations (Section
+        3).
+      matched_text: As we will show
+  typst.hedge-stack:
+    rule_hash: cf869ded6c15
+    items:
+    - bad: The system might possibly fail under high load conditions.
+      good: The system may fail under high load conditions.
+      matched_text: might possibly
+  typst.caption-clause-tail:
+    rule_hash: 6275174562b9
+    items:
+    - bad: The tool calls reported by the harness when it runs are logged to stdout.
+      good: The tool calls reported by the harness are logged to stdout.
+      matched_text: runs
+  ui.no-verbs-in-kpi:
+    rule_hash: 053e4c78be30
+    items:
+    - bad: 0 requests rejected by the endpoint
+      good: 0 rejections
+      matched_text: rejected by
+  ui.digits-not-prose-quantifiers:
+    rule_hash: 4d2f2a4a3705
+    items:
+    - bad: None of the API calls failed during the test run
+      good: 0 API call failures
+      matched_text: None
+  ui.no-clauses-in-subtitle:
+    rule_hash: 9292368498b2
+    items:
+    - bad: The work it was made for, the results they produced when tested, and the users who found it
+        useful
+      good: Work-tested results
+      matched_text: made
+  ui.subtitle-echoes-title:
+    rule_hash: 829c27e88ad4
+    items:
+    - title: Error Rate
+      bad: Error rate analysis for API failures during peak hours.
+      good: Peak hour failure patterns
+      matched_text: Error rate analysis for API failures during peak hours.
+  ui.affordance-mansplain:
+    rule_hash: 90dec32d75ce
+    items:
+    - bad: Select the time window in order to filter the page by it
+      good: Select a time window
+      matched_text: Select … filter … page
+  ui.every-sweep:
+    rule_hash: 9c61d0a2b73f
+    items:
+    - bad: Every click updates every widget | Every scroll loads every new section
+      good: Each click updates each widget | Each scroll loads each new section
+      matched_text: Every
+  prose.comma-plus-bolton:
+    rule_hash: f1ad585e07cf
+    items:
+    - bad: The system validates input with regex patterns, plus the database enforces constraints on write
+        operations.
+      good: The system validates input with regex patterns, and the database enforces constraints on write
+        operations.
+      matched_text: ', plus'
+  prose.hollow-one-it-seesaw:
+    rule_hash: 668f5df889ed
+    items:
+    - bad: The system needs one, and the developers complain about it when deployment fails.
+      good: The system needs one, and the developers complain about missing components when deployment
+        fails.
+      matched_text: one … , … and … complain … about … it
+  prose.except-competitor-foil:
+    rule_hash: 11ba7402938d
+    items:
+    - bad: All rival vendors except Acme Corp carry the recurring tell of believing that developers prefer
+        to build their own authentication layer, and our product solves this by offering one-click integration.
+      good: Most developers prefer built-in authentication, which is why we offer one-click integration
+        instead of making them build their own layer.
+      matched_text: All rival vendors except Acme
