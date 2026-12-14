@@ -37,9 +37,10 @@ occam [--model <auto|en_core_web_sm|en_core_web_md|en_core_web_trf>] [-c path/to
 `check` is the default subcommand (`occam README.md` equals `occam check README.md`).
 
 ```bash
-occam check README.md docs/ src/components/
+occam check README.md docs/ src/components/   # concise 2-line output with inline-highlighted span
+occam check -v README.md                      # add rule explanation + razor rewrite hint
 occam check --strict -f compact README.md     # non-zero exit on warnings too; 1-line output
-occam check -f json path/to/file.md           # machine-readable JSON array of findings
+occam check -f json path/to/file.md           # stable machine-readable JSON for integrations/agents
 occam check -r custom_rules.yaml draft.md     # override rulepack
 ```
 

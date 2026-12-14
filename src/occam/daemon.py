@@ -587,8 +587,14 @@ class _OccamRPCRequestHandler(socketserver.StreamRequestHandler):
             if raw_paths:
                 first_p = Path(raw_paths[0])
                 phys_first = first_p if first_p.is_absolute() else (cwd / first_p)
-                resolved_first = phys_first.resolve()
-                start_dir = resolved_first if resolved_first.is_dir() else resolved_first.parent
+                try:
+                    if phys_first.exists():
+                        resolved_first = phys_first.resolve()
+                        start_dir = resolved_first if resolved_first.is_dir() else resolved_first.parent
+                    else:
+                        start_dir = cwd
+                except OSError:
+                    start_dir = cwd
             else:
                 start_dir = cwd
 
@@ -607,7 +613,7 @@ class _OccamRPCRequestHandler(socketserver.StreamRequestHandler):
 
             findings = []
             for rp in raw_paths:
-                for f in engine.check_path(Path(rp), base_dir=cwd):
+                for f in engine.check_target(rp, base_dir=cwd):
                     finding_dict: dict[str, Any] = {
                         "rule_id": f.rule_id,
                         "severity": f.severity,

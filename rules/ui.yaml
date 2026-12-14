@@ -58,3 +58,14 @@ rules:
       - metric: "view_lemma_count('every') >= 3"
     message: "Dramatic 'Every ...' quantifier repeated 3+ times across the same UI view."
     fix: "Strip sweeping 'Every' phrasing from dashboard chrome."
+
+  - id: ui.clause-or-punchline-in-title
+    scope: [ui.title, ui.heading]
+    severity: error
+    any:
+      - tree: "wh_word"
+      - tree: "subordinate_clause"
+      - tree: "relative_clause"
+      - tree: "',' . 'and|or|then' . verb"
+    message: "UI headings name one action or noun phrase, not a 'Find where X happens, and fix it' setup-and-payoff."
+    fix: "Collapse to the direct outcome ('Fix your struggling agents') or a noun phrase."

@@ -434,5 +434,122 @@ def test_catches_comma_plus_hollow_one_it_and_except_competitor_without_false_po
     assert ENGINE.check_slots(extract_markdown(legit_edge_cases, "legit.md")) == []
 
 
+def test_ui_title_punchline_and_keynote_axis_fragment() -> None:
+    bad_ui = """
+export function EvalsSection() {
+  return (
+    <section>
+      <h2 data-occam="title">Find where your agents struggle, and fix it</h2>
+      <p data-occam="subtitle">The same prompts, before and after the recommendations</p>
+    </section>
+  );
+}
+"""
+    good_ui = """
+export function EvalsSection() {
+  return (
+    <section>
+      <h2 data-occam="title">Fix your struggling agents</h2>
+      <p data-occam="subtitle">Pass-rate gain after recommendations</p>
+    </section>
+  );
+}
+"""
+    bad_ui_hits = {f.rule_id for f in ENGINE.check_slots(extract_ui_markup(bad_ui, "EvalsSection.tsx"))}
+    assert "ui.clause-or-punchline-in-title" in bad_ui_hits
+    assert "prose.keynote-axis-fragment" in bad_ui_hits
+    assert ENGINE.check_slots(extract_ui_markup(good_ui, "EvalsSection.tsx")) == []
+
+    # Verify `prose.keynote-axis-fragment` catches ALL comma-detached axis sweeps
+    bad_md = (
+        "The same prompts, before and after the recommendations.\n\n"
+        "The same prompts, before and after.\n\n"
+        "The same benchmark, with and without caching.\n\n"
+        "The pipeline, inside and outside the container boundary, operated identically.\n\n"
+        "The pipeline, before and after tuning, produces identical outputs.\n\n"
+        "In production, before and after each deploy, the worker flushes metrics.\n\n"
+        "After deploy, inside and outside the cluster, latency stayed flat.\n"
+    )
+    good_md = (
+        "Improvement on the same task after recommendations are applied.\n\n"
+        "The worker flushes metrics before and after each deploy in production.\n\n"
+        "The pipeline operated identically inside and outside the container boundary.\n\n"
+        "Latency before and after indexing.\n\n"
+        "Run the daemon locally, quietly and reliably.\n"
+    )
+    assert [f.rule_id for f in ENGINE.check_slots(extract_markdown(bad_md, "bad.md"))] == [
+        "prose.keynote-axis-fragment",
+    ] * 7
+    assert ENGINE.check_slots(extract_markdown(good_md, "good.md")) == []
+
+
+def test_cli_pretty_inline_highlight_and_verbose_modes(tmp_path: Path, capsys) -> None:
+    sample = tmp_path / "draft.md"
+    sample.write_text(
+        "Every competitor except Cursor has one, and Cursor admins complain about it.\n\n"
+        "The same prompts, before and after the recommendations.\n",
+        encoding="utf-8",
+    )
+
+    assert cli_main(["--no-daemon", "check", str(sample)]) == 1
+    pretty_out = capsys.readouterr().out
+    # Line 1 + inline-highlighted context only; no `e.g.:`, `match:`, or `razor:` clutter
+    assert "[prose.hollow-one-it-seesaw]" in pretty_out
+    assert "[prose.keynote-axis-fragment]" in pretty_out
+    assert "\033[1m\033[4m\033[33m, before and after\033[0m" in pretty_out
+    assert "\033[1m\033[4m\033[31mone\033[0m" in pretty_out
+    assert "\033[1m\033[4m\033[31mcomplain\033[0m" in pretty_out
+    assert "e.g.:" not in pretty_out
+    assert "match:" not in pretty_out
+    assert "razor:" not in pretty_out
+
+    # `-v` restores message + `razor:` while keeping `e.g.:` dropped
+    assert cli_main(["--no-daemon", "check", "-v", str(sample)]) == 1
+    verbose_out = capsys.readouterr().out
+    assert "razor:" in verbose_out
+    assert "e.g.:" not in verbose_out
+
+
+def test_cli_inline_string_and_missing_file_behavior(capsys) -> None:
+    # Inline prose string must actually be parsed & checked (not silently skipped as missing file)
+    assert cli_main(["--no-daemon", "--strict", "Harder to spot by eye."]) == 1
+    out = capsys.readouterr().out
+    assert "[prose.craftsman-idiom]" in out
+
+    # Inline UI prefix shorthand (`subtitle: ...` / `title: ...`) routes to UI rules
+    assert cli_main(["--no-daemon", "title: Find where your agents struggle, and fix it"]) == 1
+    ui_out = capsys.readouterr().out
+    assert "[ui.clause-or-punchline-in-title]" in ui_out
+
+    # Typo'd single-token filename fails loudly with exit code 2 instead of fake 0 findings
+    assert cli_main(["--no-daemon", "definitely_not_a_real_file_999.md"]) == 2
+    err = capsys.readouterr().err
+    assert "Path not found" in err
+
+
+def test_as_subject_verbs_it_catches_active_pretzel_and_allows_participle() -> None:
+    bad_md = (
+        "The tool calls of a coding agent, as its harness reports them.\n\n"
+        "One request from the agent to its harness to use a tool, such as reading a file or running a shell command, as the harness reports it.\n"
+    )
+    good_md = (
+        "The tool calls of a coding agent, as reported by the harness.\n\n"
+        "One request from the agent to its harness to use a tool, such as reading a file or running a shell command, as reported by the harness.\n"
+    )
+    assert [f.rule_id for f in ENGINE.check_slots(extract_markdown(bad_md, "bad.md"))] == [
+        "prose.as-subject-verbs-it",
+        "prose.as-subject-verbs-it",
+    ]
+    assert ENGINE.check_slots(extract_markdown(good_md, "good.md")) == []
+
+    # Reduced passive participle `, as reported by the harness` also passes in Typst figure captions
+    good_typ = '#figure(image("a.svg"), caption: [The tool calls of a coding agent, as reported by the harness])\n'
+    assert ENGINE.check_slots(extract_typst(good_typ, "good.typ")) == []
+
+
+
+
+
+
 
 

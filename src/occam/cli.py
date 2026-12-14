@@ -6,6 +6,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import sys
 from typing import Any
 
@@ -24,6 +25,7 @@ from occam.daemon import (
 RESET = "\033[0m"
 BOLD = "\033[1m"
 DIM = "\033[2m"
+UNDERLINE = "\033[4m"
 RED = "\033[31m"
 YELLOW = "\033[33m"
 CYAN = "\033[36m"
@@ -47,7 +49,98 @@ def _use_daemon(args: argparse.Namespace) -> bool:
     return env_flag not in {"1", "true", "yes", "on"}
 
 
-def _render_pretty(findings: list[dict[str, Any]]) -> str:
+def _find_highlight_spans(ctx: str, mt: str) -> tuple[list[tuple[int, int]], bool]:
+    """Locate `mt` inside single-line `ctx`; return `(spans, is_whole_unit)`."""
+    if not mt or mt == ctx:
+        return ([(0, len(ctx))], True)
+
+    if " … " not in mt:
+        idx = ctx.find(mt)
+        if idx == -1:
+            idx = ctx.lower().find(mt.lower())
+        if idx != -1:
+            return ([(idx, idx + len(mt))], False)
+        return ([(0, len(ctx))], True)
+
+    spans: list[tuple[int, int]] = []
+    cursor = 0
+    for piece in (p for p in mt.split(" … ") if p):
+        s_idx = -1
+        if piece[0].isalnum() and piece[-1].isalnum():
+            m = re.search(rf"\b{re.escape(piece)}\b", ctx[cursor:], flags=re.IGNORECASE)
+            if m is not None:
+                s_idx = cursor + m.start()
+        if s_idx == -1:
+            s_idx = ctx.find(piece, cursor)
+        if s_idx == -1:
+            s_idx = ctx.lower().find(piece.lower(), cursor)
+        if s_idx != -1:
+            end = s_idx + len(piece)
+            spans.append((s_idx, end))
+            cursor = end
+
+    if not spans:
+        return ([(0, len(ctx))], True)
+    return (spans, False)
+
+
+def _highlight_context(context_text: str, matched_text: str, color: str, max_width: int = 150) -> str:
+    ctx = " ".join(str(context_text).split())
+    mt = " ".join(str(matched_text).split())
+    if not ctx:
+        return ""
+
+    spans, is_whole = _find_highlight_spans(ctx, mt)
+    first_s, last_e = spans[0][0], spans[-1][1]
+
+    win_lo, win_hi = 0, len(ctx)
+    if len(ctx) > max_width:
+        if last_e - first_s >= max_width:
+            win_lo = first_s
+            win_hi = min(len(ctx), first_s + max_width)
+            if win_hi < len(ctx):
+                sp = ctx.rfind(" ", win_lo + 40, win_hi)
+                if sp != -1:
+                    win_hi = sp
+        else:
+            pad = (max_width - (last_e - first_s)) // 2
+            win_lo = max(0, first_s - pad)
+            win_hi = min(len(ctx), last_e + pad)
+            if win_lo > 0:
+                sp = ctx.find(" ", win_lo, first_s)
+                if sp != -1:
+                    win_lo = sp + 1
+            if win_hi < len(ctx):
+                sp = ctx.rfind(" ", last_e, win_hi)
+                if sp != -1:
+                    win_hi = sp
+
+    sub = ctx[win_lo:win_hi]
+    prefix = f"{DIM}…{RESET}" if win_lo > 0 else ""
+    suffix = f"{DIM}…{RESET}" if win_hi < len(ctx) else ""
+
+    if is_whole:
+        return f"{prefix}{UNDERLINE}{color}{sub}{RESET}{suffix}"
+
+    style = f"{BOLD}{UNDERLINE}{color}"
+    parts: list[str] = [prefix]
+    pos = 0
+    for s, e in spans:
+        cs = max(0, s - win_lo)
+        ce = min(len(sub), e - win_lo)
+        if ce <= cs or cs < pos:
+            continue
+        if cs > pos:
+            parts.append(sub[pos:cs])
+        parts.append(f"{style}{sub[cs:ce]}{RESET}")
+        pos = ce
+    if pos < len(sub):
+        parts.append(sub[pos:])
+    parts.append(suffix)
+    return "".join(parts)
+
+
+def _render_pretty(findings: list[dict[str, Any]], *, verbose: bool = False) -> str:
     if not findings:
         return f"{GREEN}✓ 0 findings. Razor clean.{RESET}"
     out: list[str] = []
@@ -59,20 +152,11 @@ def _render_pretty(findings: list[dict[str, Any]]) -> str:
             f"{color}{sev}{RESET} {BOLD}[{f['rule_id']}]{RESET} "
             f"{DIM}({f['parser']} -> {f['scope']}){RESET}"
         )
-        out.append(f"  {f['message']}")
-        out.append(
-            f"  {DIM}match:{RESET} {color}{f['matched_text']!r}{RESET} in \"{f['context_text']}\""
-        )
-        if f.get("fix"):
-            out.append(f"  {GREEN}razor:{RESET} {f['fix']}")
-        if f.get("example"):
-            ex = f["example"]
-            t_prefix = f"{DIM}[title={ex['paired_title']!r}]{RESET} " if ex.get("paired_title") else ""
-            bad_one = " ".join(str(ex["bad"]).splitlines())
-            good_one = " / ".join(ln.strip() for ln in str(ex["good"]).splitlines() if ln.strip())
-            out.append(
-                f"  {DIM}e.g.:{RESET}  {t_prefix}{RED}\"{bad_one}\"{RESET} {DIM}->{RESET} {GREEN}\"{good_one}\"{RESET}"
-            )
+        out.append(f"  {_highlight_context(f['context_text'], f['matched_text'], color)}")
+        if verbose:
+            out.append(f"  {DIM}{f['message']}{RESET}")
+            if f.get("fix"):
+                out.append(f"  {GREEN}razor:{RESET} {f['fix']}")
         out.append("")
     errs = sum(1 for f in findings if f["severity"] == "error")
     warns = sum(1 for f in findings if f["severity"] == "warning")
@@ -239,7 +323,7 @@ def _print_rule_examples_block(r: Any, indent: str) -> None:
 def cmd_rules(args: argparse.Namespace) -> int:
     from fnmatch import fnmatch
     from occam.config import load_config, resolve_rule_path
-    from occam.engine import load_rule_file, load_rules
+    from occam.engine import load_rule_file, load_rules, spec_matches_parser
     from occam.synth import translate_rule_to_definition
 
     expand = bool(getattr(args, "expand", False))
@@ -297,7 +381,12 @@ def cmd_rules(args: argparse.Namespace) -> int:
         for raw_r in pconf.rules:
             rpath = resolve_rule_path(raw_r, config_file)
             for r in load_rule_file(rpath):
-                if r.id in seen or r.id in disabled or not _matches(r.id):
+                if (
+                    r.id in seen
+                    or r.id in disabled
+                    or not spec_matches_parser(r, parser_kind)
+                    or not _matches(r.id)
+                ):
                     continue
                 seen.add(r.id)
                 matched_in_parser.append(r)
@@ -601,7 +690,7 @@ def _check_in_process(args: argparse.Namespace) -> list[dict[str, Any]]:
     engine = OccamEngine(model_name=args.model, rule_paths=rule_paths, config_path=cfg_path)
     payload: list[dict[str, Any]] = []
     for raw_target in args.paths:
-        for f in engine.check_path(Path(raw_target)):
+        for f in engine.check_target(raw_target):
             rec: dict[str, Any] = {
                 "rule_id": f.rule_id,
                 "severity": f.severity,
@@ -661,7 +750,7 @@ def cmd_check(args: argparse.Namespace) -> int:
         if out:
             print(out)
     else:
-        print(_render_pretty(findings))
+        print(_render_pretty(findings, verbose=bool(getattr(args, "verbose", False))))
 
     has_errors = any(f["severity"] == "error" for f in findings)
     has_warnings = any(f["severity"] == "warning" for f in findings)
@@ -843,6 +932,7 @@ def main(argv: list[str] | None = None) -> int:
     p_check.add_argument("paths", nargs="+", help="Files or directories to check")
     p_check.add_argument("-r", "--rules", action="append", help="Override YAML rule file or directory")
     p_check.add_argument("-f", "--format", choices=["pretty", "compact", "json"], default="pretty")
+    p_check.add_argument("-v", "--verbose", action="store_true", help="Include rule message and razor rewrite hint in pretty output")
     p_check.add_argument("--strict", action="store_true", help="Exit non-zero on warnings as well as errors")
     p_check.set_defaults(func=cmd_check)
 

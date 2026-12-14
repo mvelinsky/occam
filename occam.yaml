@@ -20,6 +20,7 @@ parsers:
     attribute: data-occam
     rules:
       - rules/ui.yaml
+      - rules/prose.yaml
 
 disable: []
 

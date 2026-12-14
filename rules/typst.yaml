@@ -22,7 +22,7 @@ rules:
     scope: [prose.caption]
     severity: warning
     any:
-      - tree: "subordinate_clause"
+      - tree: "subordinate_clause+finite_verb"
       - tree: "relative_clause"
     message: "Figure caption drags a subordinate or relative clause tail."
     fix: "Keep figure captions to a crisp noun phrase ('Tool calls reported by the harness')."

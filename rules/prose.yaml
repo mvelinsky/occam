@@ -116,3 +116,21 @@ rules:
     message: "'Every competitor except <Product>' puts rivals in the subject slot instead of leading with user pain."
     fix: "Lead with your users' problem and close with ', and every competitor already has it'."
 
+  - id: prose.keynote-axis-fragment
+    scope: [prose.body, ui.title, ui.subtitle, ui.caption, ui.description, ui.hint, ui.card]
+    severity: warning
+    any:
+      - tree: "',' . [POS IN (ADP,ADV)] . 'and|or' . preposition"
+      - tree: "',' . 'before|with|inside|in|above|over|on|up' . 'and|or' . 'after|without|outside|out|below|under|off|down'"
+      - tree: "',' . 'side' . 'by' . 'side'"
+      - tree: "',' . 'end' . 'to' . 'end'"
+    message: "Comma-detached ', before and after' / ', with and without' axis sweep throat-clears instead of stating the action or change directly."
+    fix: "Put subject + verb first and attach the modifier without commas ('The worker flushes metrics before and after each deploy in production.'), or name what changed."
+
+  - id: prose.as-subject-verbs-it
+    scope: [prose.*, ui.*]
+    severity: warning
+    tree: "',' . 'as' < action_finite_verb (>nsubj noun) (>dobj 'it|them')"
+    message: "Active-voice pretzel (', as its harness reports them') tacks on a resumptive 'it/them' clause just to dodge a clean participle."
+    fix: "Collapse to ', as <verb>ed by the <noun>' or '<verb>ed by the <noun>'."
+

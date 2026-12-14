@@ -266,6 +266,15 @@ def load_rules(rule_paths: list[Path] | None = None) -> list[RuleSpec]:
     return specs
 
 
+def spec_matches_parser(spec: RuleSpec, parser_kind: ParserKind) -> bool:
+    """Return True if at least one scope pattern on `spec` can match slots from `parser_kind`."""
+    prefix = "ui." if parser_kind == "ui" else "prose."
+    for pat in spec.scope:
+        if pat in {"*", "*.*"} or pat.startswith(prefix):
+            return True
+    return False
+
+
 RuleCache = dict[Path, tuple[tuple[int, int, int, int], list[CompiledRule]]]
 
 
@@ -333,7 +342,11 @@ class OccamEngine:
         for raw_path in pconf.rules:
             rpath = resolve_rule_path(raw_path, self.config_file)
             for crule in self._compile_file(rpath):
-                if crule.spec.id in disabled or crule.spec.id in seen:
+                if (
+                    crule.spec.id in disabled
+                    or crule.spec.id in seen
+                    or not spec_matches_parser(crule.spec, parser_kind)
+                ):
                     continue
                 active.append(crule)
                 seen.add(crule.spec.id)
@@ -496,4 +509,42 @@ class OccamEngine:
 
     def check_path(self, target: Path, base_dir: Path | None = None) -> list[Finding]:
         slots = self.extract_path(target, base_dir=base_dir)
+        return self.check_slots(slots)
+
+    def check_target(self, raw_target: str, base_dir: Path | None = None) -> list[Finding]:
+        """Check an existing file/directory path, `-` (stdin), or an inline text snippet."""
+        if raw_target == "-":
+            import sys
+
+            return self._check_inline_text(sys.stdin.read(), label="<stdin>")
+
+        target = Path(raw_target)
+        phys = target if target.is_absolute() or base_dir is None else (base_dir / target)
+        try:
+            exists = phys.exists()
+        except OSError:
+            # Very long inline paragraphs raise ENAMETOOLONG on `Path.exists()`
+            exists = False
+
+        if exists:
+            return self.check_path(target, base_dir=base_dir)
+
+        if not any(ch.isspace() for ch in raw_target):
+            raise FileNotFoundError(f"Path not found: {raw_target!r}")
+
+        return self._check_inline_text(raw_target, label="<inline>")
+
+    def _check_inline_text(self, text: str, label: str = "<inline>") -> list[Finding]:
+        import re as _re
+        from occam.playground import UI_LINE_SCOPES, detect_mode, extract as extract_inline
+
+        mode = detect_mode(text)
+        if mode == "markdown" and _re.match(
+            rf"^\s*(?:{'|'.join(sorted(UI_LINE_SCOPES))})\s*:\s+\S",
+            text,
+        ):
+            mode = "ui"
+        slots, _ = extract_inline(text, mode, "subtitle")
+        for s in slots:
+            s.file = label
         return self.check_slots(slots)

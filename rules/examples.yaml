@@ -108,10 +108,10 @@ examples:
       good: The system may fail under high load conditions.
       matched_text: might possibly
   typst.caption-clause-tail:
-    rule_hash: 6275174562b9
+    rule_hash: f118a6733736
     items:
-    - bad: The tool calls reported by the harness when it runs are logged to stdout.
-      good: The tool calls reported by the harness are logged to stdout.
+    - bad: The tool calls reported by the harness when it runs
+      good: Tool calls reported by the harness
       matched_text: runs
   ui.no-verbs-in-kpi:
     rule_hash: 053e4c78be30
@@ -174,3 +174,21 @@ examples:
       good: Most developers prefer built-in authentication, which is why we offer one-click integration
         instead of making them build their own layer.
       matched_text: All rival vendors except Acme
+  prose.keynote-axis-fragment:
+    rule_hash: be2721bd4231
+    items:
+    - bad: The same prompts, before and after the recommendations
+      good: Improvement on the same task after recommendations are applied
+      matched_text: ', before and after'
+  ui.clause-or-punchline-in-title:
+    rule_hash: b75a23ddb545
+    items:
+    - bad: Find where your agents struggle, and fix it
+      good: Fix your struggling agents
+      matched_text: where
+  prose.as-subject-verbs-it:
+    rule_hash: 44b845e82596
+    items:
+    - bad: The tool calls of a coding agent, as its harness reports them.
+      good: The tool calls of a coding agent, as reported by the harness.
+      matched_text: ', as its harness reports them'

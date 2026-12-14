@@ -21,8 +21,8 @@ Place `data-occam` on the **innermost leaf element** wrapping the human-readable
 | `"kpi"` | Metric sublabels, delta captions, counter summaries under a hero number | Pure `[number] [noun]` (`0 failures`, `0% rejections`); bans verbs, participles with prepositions (`rejected by...`), auxiliaries, relative clauses, and prose quantifiers (`none`, `every`, `all`, `no`, `zero`) |
 | `"stat"` | Inline stat callouts, summary counters, metric pills | Same rules as `"kpi"` |
 | `"badge"` | Status pills, tags, chip copy | Pure noun/status phrase; bans verbs, participles, auxiliaries, and relative clauses (`ui.no-verbs-in-kpi`) |
-| `"title"` | Card, panel, chart, or section headings (`<h1>`–`<h6>`) | Pairs automatically with any `"subtitle"`, `"caption"`, or `"description"` within the **next 8 lines** so Occam catches repeated title words |
-| `"subtitle"` | Secondary line below a card, section, or chart heading | Bans finite verbs, relative clauses, and 3-item tricolons (`ui.no-clauses-in-subtitle`); warns when repeating content words from the paired `"title"` (`ui.subtitle-echoes-title`) |
+| `"title"` | Card, panel, chart, or section headings (`<h1>`–`<h6>`) | Bans embedded clauses/`wh`-words and `, and <verb>` two-step pitches (`ui.clause-or-punchline-in-title`) plus trailer fragments (`prose.keynote-axis-fragment`); pairs with `"subtitle"`, `"caption"`, or `"description"` within **8 lines** |
+| `"subtitle"` | Secondary line below a card, section, or chart heading | Bans finite verbs, relative clauses, 3-item tricolons (`ui.no-clauses-in-subtitle`), and `[Noun], before and after Y` trailer fragments (`prose.keynote-axis-fragment`); warns on repeated `"title"` words (`ui.subtitle-echoes-title`) |
 | `"caption"` | Chart, figure, or table captions in UI layouts | Same rules as `"subtitle"` |
 | `"description"` | Empty-state copy, dialog subheadings, setting explanations | Same rules as `"subtitle"` |
 | `"hint"` | Filter-bar banners, toolbar instructions, helper text, tooltips | Bans mansplaining filter/click/window affordances (`ui.affordance-mansplain`) and flags 3+ `"Every ..."` sweeps across a view (`ui.every-sweep`) |

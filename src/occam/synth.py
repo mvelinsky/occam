@@ -331,6 +331,12 @@ def resolve_canonical_slot_kind(spec: RuleSpec) -> tuple[str, str, str]:
             prose_parser,
             "Technical prose body sentence (realistic documentation, engineering, or paper prose)",
         )
+    if first in {"ui.title", "ui.heading"}:
+        return (
+            "ui.title",
+            "ui",
+            "Short UI section, card, or chart heading",
+        )
     if first in {"ui.kpi", "ui.stat", "ui.badge"}:
         return (
             "ui.kpi",
@@ -762,6 +768,10 @@ def _build_initial_messages(
         extra_instructions = (
             "\n- Both `bad` and `good` are bare heading titles (do NOT prefix with `#` or `##`). "
             "`good` should be 1-3 crisp standalone nouns."
+        )
+    elif any(c.metric and "finite_verbs == 0" in c.metric for c in spec.all):
+        extra_instructions = (
+            "\n- `bad` MUST be a verbless noun-phrase fragment (ZERO conjugated verbs — do NOT append a main verb like 'is', 'show', or 'operated')."
         )
 
     system_msg = (
