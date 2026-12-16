@@ -615,6 +615,32 @@ def test_every_so_recap_catches_all_branches_and_spares_gladwell_colon_and_clean
     assert ENGINE.check_slots(extract_markdown(good_md, "good.md")) == []
 
 
+def test_heading_comma_aside_blocks_subhead_tags_and_allows_oxford_lists() -> None:
+    bad_md = (
+        "## The flow, in one loop\n\n"
+        "## Architecture, at a glance\n\n"
+        "## Incident report, filed from the floor\n\n"
+        "## Inputs and outputs, in one loop\n\n"
+        "## One loop, two checks\n"
+    )
+    good_md = (
+        "## Single-loop flow\n\n"
+        "## Markdown, Typst, and UI\n\n"
+        "## Latency, spend, and error rates\n"
+    )
+    fired = [f.rule_id for f in ENGINE.check_slots(extract_markdown(bad_md, "bad.md"))]
+    assert fired == ["prose.heading-comma-aside"] * 5
+    assert ENGINE.check_slots(extract_markdown(good_md, "good.md")) == []
+
+    # Also enforced in UI headings (`ui.title`)
+    bad_ui = '<h2 data-occam="title">The flow, in one loop</h2>\n'
+    good_ui = '<h2 data-occam="title">Markdown, Typst, and UI</h2>\n'
+    assert [f.rule_id for f in ENGINE.check_slots(extract_ui_markup(bad_ui, "Bad.tsx"))] == [
+        "prose.heading-comma-aside"
+    ]
+    assert ENGINE.check_slots(extract_ui_markup(good_ui, "Good.tsx")) == []
+
+
 
 
 

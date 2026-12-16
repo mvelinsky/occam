@@ -211,3 +211,9 @@ examples:
         for them on every call.
       good: Every model call in a turn resends AGENTS.md.
       matched_text: every … , … so … every
+  prose.heading-comma-aside:
+    rule_hash: 210889faa25e
+    items:
+    - bad: The flow, in one loop
+      good: Single-loop flow
+      matched_text: ', in'

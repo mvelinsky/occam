@@ -12,6 +12,17 @@ rules:
       - metric: "words > 6 and finite_verbs >= 1"
     message: "Headings belong in a Table of Contents: use standalone nouns, not pronouns ('Where they disagree') or chatty clauses."
     fix: "Collapse to 1–3 concrete nouns (e.g. 'Differences', 'Architecture', 'Limits')."
+
+  - id: prose.heading-comma-aside
+    scope: [prose.heading, ui.title, ui.heading]
+    severity: error
+    all:
+      - tree: "',' . *"
+    any:
+      - tree: "',' . [POS IN (ADP,ADV,VERB,SCONJ)]"
+      - not_tree: "'and|or'"
+    message: "Comma-detached trailer in heading ('The flow, in one loop', 'Architecture, at a glance') adds magazine-subhead throat-clearing."
+    fix: "Fold into one noun phrase without a comma ('Single-loop flow', 'Architecture overview') — commas in headings are only for 'A, B, and C' lists."
   
   - id: prose.inanimate-habit
     scope: [prose.*]
