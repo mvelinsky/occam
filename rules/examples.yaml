@@ -205,7 +205,7 @@ examples:
       good: Reads modified files directly.
       matched_text: ', then reads them'
   prose.every-so-recap:
-    rule_hash: 24d095d00329
+    rule_hash: f7b6880ad80e
     items:
     - bad: The AGENTS.md is sent again with every model call of a turn, so a run with instructions pays
         for them on every call.
@@ -217,3 +217,33 @@ examples:
     - bad: The flow, in one loop
       good: Single-loop flow
       matched_text: ', in'
+  prose.staged-contrast:
+    rule_hash: 32cfc4e59c7f
+    items:
+    - bad: Not a style rule — a build requirement.
+      good: The build fails when the import order is wrong.
+      matched_text: Not a style rule —
+  prose.vague-criterion:
+    rule_hash: f55cdb321f25
+    items:
+    - bad: Add appropriate logging to the payment handler.
+      good: Log the order ID and HTTP status in the payment handler.
+      matched_text: Add appropriate logging
+  prose.virtue-no-op:
+    rule_hash: 2a05a2c21f46
+    items:
+    - bad: Be thorough when you check the migration.
+      good: Run each migration on an empty database and a production snapshot.
+      matched_text: Be thorough
+  prose.sales-adjective:
+    rule_hash: d228625c9d19
+    items:
+    - bad: The script gives a comprehensive overview of failed jobs.
+      good: The script lists failed jobs from the last 7 days.
+      matched_text: comprehensive
+  prose.dramatic-fragment:
+    rule_hash: 1e9973cc1fa3
+    items:
+    - bad: Always.
+      good: Run the linter before each commit.
+      matched_text: Always.

@@ -166,9 +166,74 @@ rules:
     severity: warning
     any:
       - tree: "'every|each|per' .. ',' . 'so' .. 'every|each|per'"
-      - tree: "'every|each|per' .. ',' . 'so' .. action_finite_verb (>nsubj noun) (>dobj 'it|them')"
-      - tree: "'every|each|per' .. ',' . 'so' .. action_finite_verb (>nsubj noun) (>prep preposition >pobj 'it|them')"
+      - tree: "preposition >pobj noun (>det 'every|each') .. ',' . 'so' .. action_finite_verb (>nsubj noun) (>dobj 'it|them')"
+      - tree: "preposition >pobj noun (>det 'every|each') .. ',' . 'so' .. action_finite_verb (>nsubj noun) (>prep preposition >pobj 'it|them')"
       - tree: "',' . 'so' . 'a|an|every|each' < noun (>prep 'with|without') < action_finite_verb >> 'it|them'"
     message: "Tautological ', so' recap restates a per-item mechanic from the container's POV ('sent on every call, so a run with X pays for it on every call')."
     fix: "Keep one half: 'Every model call in a turn resends AGENTS.md.' (the reader can multiply)."
+
+  - id: prose.staged-contrast
+    allow: ["|"]
+    scope: [prose.body]
+    severity: warning
+    any:
+      - tree: "[IS_SENT_START=true & LOWER=not] . 'a|an|just|only|merely|primarily|every' .. '—|:'"
+      - tree: "'not' . 'just|only|merely|simply' .. 'but|—'"
+    message: "The contrast delays the main point ('Not a style rule — a build requirement')."
+    fix: "State the requirement directly and drop the foil."
+
+  - id: prose.vague-criterion
+    allow: ["|"]
+    scope: [prose.body]
+    severity: warning
+    any:
+      - tree: "@use|add|make|write|provide|ensure|include|keep|set|pick|insert|test|apply|give|replace|retry|run|call|configure|handle >dobj noun >amod 'appropriate|proper|reasonable|suitable|adequate|sensible|nice'"
+      - tree: "@use|add|make|write|provide|ensure|include|keep|set|pick|insert|test|apply|give|replace|retry|run|call|configure|handle >prep 'with' >pobj noun >amod 'appropriate|proper|reasonable|suitable|adequate|sensible|nice'"
+    message: "Vague adjective ('appropriate logging', 'reasonable timeout') gives no verifiable criterion."
+    fix: "Specify the exact value, range, or check."
+
+  - id: prose.virtue-no-op
+    allow: ["|"]
+    scope: [prose.body]
+    severity: info
+    all:
+      - not_tree: "'specific' >prep 'about'"
+    any:
+      - tree: "[IS_SENT_START=true & LOWER=be] > 'systematic|thorough|specific|careful|focused|precise|rigorous|concise|meticulous|methodical|pragmatic|opinionated|skeptical|honest|objective|decisive|direct'"
+      - tree: "@use|apply|exercise >dobj @judgement|judgment|discretion"
+      - tree: "[IS_SENT_START=true & LOWER=consider] >dobj 'possibilities'"
+    message: "Fortune-cookie instruction ('Be thorough', 'Use judgment') asks for a virtue without a concrete check."
+    fix: "Specify the exact check or acceptance criterion."
+
+  - id: prose.sales-adjective
+    allow:
+      - "|"
+      - "standard and comprehensive"
+      - "standard & comprehensive"
+      - "standard or comprehensive"
+      - "standard/comprehensive"
+      - "comprehensive mode"
+      - "comprehensive review"
+      - "comprehensive:"
+    scope: [prose.*]
+    severity: info
+    any:
+      - tree: "'comprehensive|rigorous|robust|seamless|seamlessly|powerful|meticulous|meticulously|crucial|pivotal|paramount|invaluable'"
+      - tree: "@leverage+lexical_verb"
+    message: "Promotional filler ('comprehensive', 'seamless', 'leverage') obscures the concrete technical claim."
+    fix: "State the measurable property or use a plain verb ('use')."
+
+  - id: prose.dramatic-fragment
+    allow: ["|"]
+    scope: [prose.body]
+    severity: info
+    all:
+      - metric: "words <= 4"
+    any:
+      - tree: "[IS_SENT_START=true & LOWER IN (always,never,period,ever)] . '.'"
+      - tree: "[IS_SENT_START=true & LOWER=that] . \"'s\" . 'it' . '.'"
+      - tree: "[IS_SENT_START=true & LOWER=no] . '\"'"
+      - tree: "[IS_SENT_START=true & LOWER=no] . 'rounding|exceptions|excuses|shortcuts'"
+    message: "Dramatic short fragment ('Always.', 'That's it.', 'No exceptions.') adds chest-thumping emphasis."
+    fix: "Fold the condition into the preceding sentence."
 

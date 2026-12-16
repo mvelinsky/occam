@@ -608,6 +608,7 @@ def test_every_so_recap_catches_all_branches_and_spares_gladwell_colon_and_clean
         "Every model call in a turn resends AGENTS.md: the instruction tax.\n\n"
         # Clean causal ', so' sentences are allowed
         "The token expired at midnight, so the client refreshed it.\n\n"
+        "Every token expires after 30 minutes, so the client renews it.\n\n"
         "Each worker owns its own queue, so contended locks disappear.\n"
     )
     fired = [f.rule_id for f in ENGINE.check_slots(extract_markdown(bad_md, "bad.md"))]
@@ -639,6 +640,46 @@ def test_heading_comma_aside_blocks_subhead_tags_and_allows_oxford_lists() -> No
         "prose.heading-comma-aside"
     ]
     assert ENGINE.check_slots(extract_ui_markup(good_ui, "Good.tsx")) == []
+
+
+def test_five_pr_prose_checks_for_contrast_vagueness_virtue_sales_and_fragments() -> None:
+    bad_md = (
+        # 1. prose.staged-contrast (both branches)
+        "Not a style rule — a build requirement.\n\n"
+        "The cache is not only fast, but deterministic.\n\n"
+        # 2. prose.vague-criterion (direct object + 'with' pobj)
+        "Add appropriate logging to the payment handler.\n\n"
+        "Retry failed jobs with a reasonable timeout.\n\n"
+        # 3. prose.virtue-no-op (Be <adj>, exercise judgment, Consider possibilities)
+        "Be thorough when you check the migration.\n\n"
+        "Exercise good judgment before rolling back.\n\n"
+        "Consider all possibilities when debugging timeouts.\n\n"
+        # 4. prose.sales-adjective (adjective + verb 'leverage')
+        "The script gives a comprehensive overview of failed jobs.\n\n"
+        "Workers leverage shared memory for batching.\n\n"
+        # 5. prose.dramatic-fragment
+        "Always.\n\n"
+        "That's it.\n\n"
+        "No exceptions.\n"
+    )
+    good_md = (
+        "The build fails when the import order is wrong.\n\n"
+        "Log the order ID and HTTP status in the payment handler.\n\n"
+        "Retry failed jobs with a 5-second timeout.\n\n"
+        "Be specific about which port failed to bind.\n\n"
+        "Run each migration on an empty database and a production snapshot.\n\n"
+        "The script lists failed jobs from the last 7 days.\n\n"
+        "Workers use shared memory for batching.\n\n"
+        "Select between standard and comprehensive mode.\n\n"
+        "Run the linter before each commit without exceptions.\n"
+    )
+    fired = [f.rule_id for f in ENGINE.check_slots(extract_markdown(bad_md, "bad.md"))]
+    assert fired.count("prose.staged-contrast") == 2
+    assert fired.count("prose.vague-criterion") == 2
+    assert fired.count("prose.virtue-no-op") == 3
+    assert fired.count("prose.sales-adjective") == 2
+    assert fired.count("prose.dramatic-fragment") == 3
+    assert ENGINE.check_slots(extract_markdown(good_md, "good.md")) == []
 
 
 
