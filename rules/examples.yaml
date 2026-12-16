@@ -198,16 +198,3 @@ examples:
     - bad: Reads target files and what they import.
       good: Reads target files and their imports.
       matched_text: files and what they import
-  prose.comma-then-verbs-it:
-    rule_hash: e192e0bc140a
-    items:
-    - bad: Finds the modified files, then reads them.
-      good: Reads modified files directly.
-      matched_text: ', then reads them'
-  prose.every-so-recap:
-    rule_hash: 24d095d00329
-    items:
-    - bad: The AGENTS.md is sent again with every model call of a turn, so a run with instructions pays
-        for them on every call.
-      good: Every model call in a turn resends AGENTS.md.
-      matched_text: every … , … so … every

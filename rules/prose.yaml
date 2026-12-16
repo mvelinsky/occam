@@ -4,7 +4,7 @@
 rules:
   - id: prose.heading-pronoun-or-clause
     scope: [prose.heading]
-    severity: error
+    severity: warning
     any:
       - tree: "'they|them|their|it|its|this|that|these|those|we|you'"
       - tree: "wh_word"
@@ -31,7 +31,7 @@ rules:
 
   - id: prose.eli5-same-echo
     scope: [prose.body]
-    severity: warning
+    severity: info
     metric: "same_noun_count >= 2"
     message: "Circular 'same X -> same Y' taboo-game explanation of a standard concept."
     fix: "Name the concept directly ('Deterministic:') and state only the new information."
@@ -61,7 +61,7 @@ rules:
 
   - id: prose.anaphor-seesaw
     scope: [prose.body]
-    severity: error
+    severity: warning
     any:
       - metric: "pronoun_starved_conj == 1"
       - tree: "'for' > 'rest' > 'the'"
@@ -95,7 +95,7 @@ rules:
 
   - id: prose.comma-plus-bolton
     scope: [prose.body]
-    severity: warning
+    severity: info
     all:
       - tree: "',' . 'plus'"
       - not_tree: "'plus' . 'or' . 'minus'"
@@ -118,7 +118,7 @@ rules:
 
   - id: prose.keynote-axis-fragment
     scope: [prose.body, ui.title, ui.subtitle, ui.caption, ui.description, ui.hint, ui.card]
-    severity: warning
+    severity: info
     any:
       - tree: "',' . [POS IN (ADP,ADV)] . 'and|or' . preposition"
       - tree: "',' . 'before|with|inside|in|above|over|on|up' . 'and|or' . 'after|without|outside|out|below|under|off|down'"
@@ -142,22 +142,3 @@ rules:
       - tree: "[POS IN (NOUN,PROPN,PRON)] . ',' . 'and|or' . 'what|where|how|why' . 'it|they' < finite_verb"
     message: "Zeugma ('reads them and what they use') bolts a lazy 'what/how it <verbs>' clause onto a noun instead of naming the second noun."
     fix: "Replace the 'what/how/where it <verbs>' clause with the actual noun ('their dependencies', 'its cost', 'its destination')."
-
-  - id: prose.comma-then-verbs-it
-    scope: [prose.*, ui.*]
-    severity: warning
-    tree: "',' . 'then' . [TAG IN (VB,VBP,VBZ)] >dobj 'it|them'"
-    message: "Play-by-play narration ('Finds the files, then reads them') splits one action into two micro-steps glued by 'it/them'."
-    fix: "State the combined outcome directly ('Reads target files and their dependencies')."
-
-  - id: prose.every-so-recap
-    scope: [prose.body]
-    severity: warning
-    any:
-      - tree: "'every|each|per' .. ',' . 'so' .. 'every|each|per'"
-      - tree: "'every|each|per' .. ',' . 'so' .. action_finite_verb (>nsubj noun) (>dobj 'it|them')"
-      - tree: "'every|each|per' .. ',' . 'so' .. action_finite_verb (>nsubj noun) (>prep preposition >pobj 'it|them')"
-      - tree: "',' . 'so' . 'a|an|every|each' < noun (>prep 'with|without') < action_finite_verb >> 'it|them'"
-    message: "Tautological ', so' recap restates a per-item mechanic from the container's POV ('sent on every call, so a run with X pays for it on every call')."
-    fix: "Keep one half: 'Every model call in a turn resends AGENTS.md.' (the reader can multiply)."
-

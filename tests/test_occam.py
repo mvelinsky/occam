@@ -39,15 +39,15 @@ Each rule is written to miss a finding rather than raise a false one, and every 
 """
     slots = extract_markdown(prose, "sample.md")
     findings = ENGINE.check_slots(slots)
-    fired_rules = {f.rule_id for f in findings}
+    fired_rules = {f.rule_id: f.severity for f in findings}
 
-    assert "prose.heading-pronoun-or-clause" in fired_rules
+    assert fired_rules["prose.heading-pronoun-or-clause"] == "warning"
     assert "prose.inanimate-habit" in fired_rules
     assert "prose.trailing-the-way" in fired_rules
-    assert "prose.eli5-same-echo" in fired_rules
+    assert fired_rules["prose.eli5-same-echo"] == "info"
     assert "prose.inline-colon-list" in fired_rules
     assert "prose.pleonasm-recurring-tell" in fired_rules
-    assert "prose.anaphor-seesaw" in fired_rules
+    assert fired_rules["prose.anaphor-seesaw"] == "warning"
     assert "prose.craftsman-idiom" in fired_rules
     assert "prose.person-whiplash" in fired_rules
     assert "prose.empowerment-closer" in fired_rules
@@ -143,7 +143,7 @@ def test_daemon_autostart_reuse_hot_reload_and_stop(tmp_path: Path, monkeypatch,
         # 3. First `occam check` auto-starts the warm daemon and returns findings
         bad_doc = tmp_path / "bad.md"
         bad_doc.write_text("## Where they disagree\n\nHarder to spot by eye.\n", encoding="utf-8")
-        assert cli_main(["check", "-f", "json", str(bad_doc)]) == 1
+        assert cli_main(["check", "-f", "json", str(bad_doc)]) == 0
         findings = json.loads(capsys.readouterr().out)
         assert {f["rule_id"] for f in findings} == {
             "prose.heading-pronoun-or-clause",
@@ -425,8 +425,8 @@ def test_catches_comma_plus_hollow_one_it_and_except_competitor_without_false_po
         "Every browser except Safari supports this CSS property.\n"
     )
 
-    bad_hits = {f.rule_id for f in ENGINE.check_slots(extract_markdown(bad_para, "bad.md"))}
-    assert "prose.comma-plus-bolton" in bad_hits
+    bad_hits = {f.rule_id: f.severity for f in ENGINE.check_slots(extract_markdown(bad_para, "bad.md"))}
+    assert bad_hits["prose.comma-plus-bolton"] == "info"
     assert "prose.hollow-one-it-seesaw" in bad_hits
     assert "prose.except-competitor-foil" in bad_hits
 
@@ -455,9 +455,9 @@ export function EvalsSection() {
   );
 }
 """
-    bad_ui_hits = {f.rule_id for f in ENGINE.check_slots(extract_ui_markup(bad_ui, "EvalsSection.tsx"))}
+    bad_ui_hits = {f.rule_id: f.severity for f in ENGINE.check_slots(extract_ui_markup(bad_ui, "EvalsSection.tsx"))}
     assert "ui.clause-or-punchline-in-title" in bad_ui_hits
-    assert "prose.keynote-axis-fragment" in bad_ui_hits
+    assert bad_ui_hits["prose.keynote-axis-fragment"] == "info"
     assert ENGINE.check_slots(extract_ui_markup(good_ui, "EvalsSection.tsx")) == []
 
     # Verify `prose.keynote-axis-fragment` catches ALL comma-detached axis sweeps
@@ -496,7 +496,7 @@ def test_cli_pretty_inline_highlight_and_verbose_modes(tmp_path: Path, capsys) -
     # Line 1 + inline-highlighted context only; no `e.g.:`, `match:`, or `razor:` clutter
     assert "[prose.hollow-one-it-seesaw]" in pretty_out
     assert "[prose.keynote-axis-fragment]" in pretty_out
-    assert "\033[1m\033[4m\033[33m, before and after\033[0m" in pretty_out
+    assert "\033[1m\033[4m\033[36m, before and after\033[0m" in pretty_out
     assert "\033[1m\033[4m\033[31mone\033[0m" in pretty_out
     assert "\033[1m\033[4m\033[31mcomplain\033[0m" in pretty_out
     assert "e.g.:" not in pretty_out
@@ -547,7 +547,7 @@ def test_as_subject_verbs_it_catches_active_pretzel_and_allows_participle() -> N
     assert ENGINE.check_slots(extract_typst(good_typ, "good.typ")) == []
 
 
-def test_noun_and_wh_zeugma_and_comma_then_verbs_it() -> None:
+def test_noun_and_wh_zeugma() -> None:
     bad_md = (
         "Finds the files to change, then reads them and what they use.\n\n"
         "Tracks every call and what it cost.\n\n"
@@ -560,7 +560,6 @@ def test_noun_and_wh_zeugma_and_comma_then_verbs_it() -> None:
     )
     fired = [f.rule_id for f in ENGINE.check_slots(extract_markdown(bad_md, "bad.md"))]
     assert fired.count("prose.noun-and-wh-clause") == 3
-    assert "prose.comma-then-verbs-it" in fired
     assert ENGINE.check_slots(extract_markdown(good_md, "good.md")) == []
 
 
@@ -591,27 +590,16 @@ def test_playground_explain_sentences_dsl_and_rule_compat() -> None:
     assert any(c["passed"] for c in rule_res["conditions"])
 
 
-
-def test_every_so_recap_catches_all_branches_and_spares_gladwell_colon_and_clean_so() -> None:
-    bad_md = (
-        # Branch 1 + 3 + 4 (with ': the instruction tax')
-        "The AGENTS.md is sent again with every model call of a turn, so a run with instructions pays for them on every call: the instruction tax.\n\n"
-        # Same without ': the instruction tax'
-        "The AGENTS.md is sent again with every model call of a turn, so a run with instructions pays for them on every call.\n\n"
-        # Branch 2 (every ... , so <noun> <verbs> it)
-        "The config is parsed on every boot, so the worker reloads it at startup.\n\n"
-        # Branch 4 (without 'every' in clause 1: ', so a <noun> without <X> <verbs> it')
-        "Containers pull the base image on builds, so a pipeline without caching downloads it repeatedly.\n"
-    )
+def test_ordered_steps_and_causal_explanations_pass() -> None:
     good_md = (
-        # Standalone Gladwell colon mic-drop is allowed
+        "Save the file, then close it.\n\n"
+        "The worker validates the records, then stores them.\n\n"
+        "Every token expires after 30 minutes, so the client renews it.\n\n"
+        "Containers pull the base image on builds, so a pipeline without caching downloads it repeatedly.\n\n"
         "Every model call in a turn resends AGENTS.md: the instruction tax.\n\n"
-        # Clean causal ', so' sentences are allowed
         "The token expired at midnight, so the client refreshed it.\n\n"
         "Each worker owns its own queue, so contended locks disappear.\n"
     )
-    fired = [f.rule_id for f in ENGINE.check_slots(extract_markdown(bad_md, "bad.md"))]
-    assert fired == ["prose.every-so-recap"] * 4
     assert ENGINE.check_slots(extract_markdown(good_md, "good.md")) == []
 
 
