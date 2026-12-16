@@ -1,5 +1,6 @@
 export type Severity = 'error' | 'warning' | 'info'
 export type Mode = 'auto' | 'markdown' | 'typst' | 'ui'
+export type Page = 'check' | 'explain'
 export type Range = [number, number]
 
 export interface Example {
@@ -54,11 +55,22 @@ export interface Condition {
   values?: Record<string, number>
 }
 
+export interface SentenceExplanation {
+  text: string
+  root: number
+  tokens: Token[]
+  metrics: Record<string, number>
+  matched_tokens?: number[]
+}
+
 export interface Explanation {
   root: number
   tokens: Token[]
   metrics: Record<string, number>
   conditions: Condition[]
+  sentences?: SentenceExplanation[]
+  dsl_error?: string | null
+  ms?: number
 }
 
 export interface Rule {
@@ -99,8 +111,21 @@ export const api = {
   rules: () => request<{ rules: Rule[] }>('/api/rules').then((r) => r.rules),
   check: (text: string, mode: Mode, uiScope: string, signal?: AbortSignal) =>
     request<CheckResult>('/api/check', { text, mode, ui_scope: uiScope }, signal),
-  explain: (text: string, ruleId: string, pairedTitle: string | null) =>
-    request<Explanation>('/api/explain', { text, rule_id: ruleId, paired_title: pairedTitle }),
+  explain: (
+    text: string,
+    opts: { ruleId?: string | null; pairedTitle?: string | null; treeExpr?: string | null } = {},
+    signal?: AbortSignal,
+  ) =>
+    request<Explanation>(
+      '/api/explain',
+      {
+        text,
+        rule_id: opts.ruleId ?? null,
+        paired_title: opts.pairedTitle ?? null,
+        tree_expr: opts.treeExpr ?? null,
+      },
+      signal,
+    ),
 }
 
 export const SEVERITIES: Severity[] = ['error', 'warning', 'info']

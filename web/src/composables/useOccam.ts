@@ -184,7 +184,7 @@ export function useOccam() {
     const k = explainKey(f)
     if (explanations.has(k) && explanations.get(k) !== 'error') return
     explanations.set(k, 'loading')
-    api.explain(f.context_text, f.rule_id, f.paired_title).then(
+    api.explain(f.context_text, { ruleId: f.rule_id, pairedTitle: f.paired_title }).then(
       (e) => explanations.set(k, e),
       () => explanations.set(k, 'error'),
     )

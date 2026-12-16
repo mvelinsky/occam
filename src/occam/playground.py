@@ -16,7 +16,9 @@ import time
 from typing import Any
 import webbrowser
 
-from occam.dsl import describe_token_aliases
+from spacy.matcher import DependencyMatcher
+
+from occam.dsl import compile_tree_dsl, describe_token_aliases
 from occam.engine import CompiledRule, OccamEngine
 from occam.extract import (
     TextSlot,
@@ -275,9 +277,40 @@ class Playground:
             "ms": round((time.perf_counter() - t0) * 1000, 1),
         }
 
-    def explain(self, text: str, rule_id: str | None, paired_title: str | None) -> dict[str, Any]:
+    def explain(
+        self,
+        text: str,
+        rule_id: str | None = None,
+        paired_title: str | None = None,
+        tree_expr: str | None = None,
+    ) -> dict[str, Any]:
+        t0 = time.perf_counter()
+        stripped = text.strip()
+        if not stripped:
+            return {
+                "root": 0,
+                "tokens": [],
+                "metrics": {},
+                "conditions": [],
+                "sentences": [],
+                "dsl_error": None,
+                "ms": 0.0,
+            }
+
+        dsl_error: str | None = None
+        raw_dsl = (tree_expr or "").strip()
+
         with self.lock:
-            doc = self.nlp(text.strip())
+            custom_matcher: DependencyMatcher | None = None
+            if raw_dsl:
+                try:
+                    pattern = compile_tree_dsl(raw_dsl)
+                    custom_matcher = DependencyMatcher(self.nlp.vocab)
+                    custom_matcher.add("explain_dsl", [pattern])
+                except ValueError as exc:
+                    dsl_error = str(exc)
+
+            doc = self.nlp(stripped)
             span = doc[:]
             title_doc = self.nlp(paired_title) if paired_title else None
             metrics = compute_span_metrics(span, paired_title_doc=title_doc)
@@ -322,12 +355,53 @@ class Playground:
                                 values={n: metrics[n] for n in names if n in metrics and not n.startswith("_")},
                             )
                         conditions.append(entry)
+
+            sentences: list[dict[str, Any]] = []
+            for sent in doc.sents:
+                s_doc = sent.as_doc()
+                if not any(not t.is_space for t in s_doc):
+                    continue
+                s_span = s_doc[:]
+                s_metrics_raw = compute_span_metrics(s_span, paired_title_doc=title_doc)
+                s_tokens = [
+                    {
+                        "i": t.i,
+                        "text": t.text,
+                        "ws": t.whitespace_,
+                        "lemma": t.lemma_,
+                        "pos": t.pos_,
+                        "tag": t.tag_,
+                        "dep": t.dep_,
+                        "head": t.head.i,
+                        "aliases": describe_token_aliases(t),
+                    }
+                    for t in s_doc
+                    if not t.is_space
+                ]
+                matched_ids = (
+                    sorted({idx for _, ids in custom_matcher(s_doc) for idx in ids})
+                    if custom_matcher is not None
+                    else []
+                )
+                sentences.append(
+                    {
+                        "text": sent.text.strip(),
+                        "root": s_span.root.i,
+                        "tokens": s_tokens,
+                        "metrics": {k: v for k, v in s_metrics_raw.items() if not k.startswith("_")},
+                        "matched_tokens": matched_ids,
+                    }
+                )
+
         public_metrics = {k: v for k, v in metrics.items() if not k.startswith("_")}
         return {
             "root": span.root.i,
             "tokens": tokens,
             "metrics": public_metrics,
             "conditions": conditions,
+            "sentences": sentences,
+            "dsl_error": dsl_error,
+            "ms": round((time.perf_counter() - t0) * 1000, 1),
         }
 
 
@@ -369,7 +443,14 @@ class Handler(BaseHTTPRequestHandler):
                     self.app.check(text, str(req.get("mode") or "auto"), str(req.get("ui_scope") or "text"))
                 )
             if path == "/api/explain":
-                return self._json(self.app.explain(text, req.get("rule_id"), req.get("paired_title")))
+                return self._json(
+                    self.app.explain(
+                        text,
+                        req.get("rule_id"),
+                        req.get("paired_title"),
+                        req.get("tree_expr"),
+                    )
+                )
             return self._json({"error": "not found"}, HTTPStatus.NOT_FOUND)
         except Exception as exc:  # surfaced in the UI status line
             return self._json({"error": f"{type(exc).__name__}: {exc}"}, HTTPStatus.INTERNAL_SERVER_ERROR)

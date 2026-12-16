@@ -134,3 +134,30 @@ rules:
     message: "Active-voice pretzel (', as its harness reports them') tacks on a resumptive 'it/them' clause just to dodge a clean participle."
     fix: "Collapse to ', as <verb>ed by the <noun>' or '<verb>ed by the <noun>'."
 
+  - id: prose.noun-and-wh-clause
+    scope: [prose.*, ui.*]
+    severity: warning
+    any:
+      - tree: "[POS IN (NOUN,PROPN,PRON)] . 'and|or' . 'what|where|how|why' . 'it|they' < finite_verb"
+      - tree: "[POS IN (NOUN,PROPN,PRON)] . ',' . 'and|or' . 'what|where|how|why' . 'it|they' < finite_verb"
+    message: "Zeugma ('reads them and what they use') bolts a lazy 'what/how it <verbs>' clause onto a noun instead of naming the second noun."
+    fix: "Replace the 'what/how/where it <verbs>' clause with the actual noun ('their dependencies', 'its cost', 'its destination')."
+
+  - id: prose.comma-then-verbs-it
+    scope: [prose.*, ui.*]
+    severity: warning
+    tree: "',' . 'then' . [TAG IN (VB,VBP,VBZ)] >dobj 'it|them'"
+    message: "Play-by-play narration ('Finds the files, then reads them') splits one action into two micro-steps glued by 'it/them'."
+    fix: "State the combined outcome directly ('Reads target files and their dependencies')."
+
+  - id: prose.every-so-recap
+    scope: [prose.body]
+    severity: warning
+    any:
+      - tree: "'every|each|per' .. ',' . 'so' .. 'every|each|per'"
+      - tree: "'every|each|per' .. ',' . 'so' .. action_finite_verb (>nsubj noun) (>dobj 'it|them')"
+      - tree: "'every|each|per' .. ',' . 'so' .. action_finite_verb (>nsubj noun) (>prep preposition >pobj 'it|them')"
+      - tree: "',' . 'so' . 'a|an|every|each' < noun (>prep 'with|without') < action_finite_verb >> 'it|them'"
+    message: "Tautological ', so' recap restates a per-item mechanic from the container's POV ('sent on every call, so a run with X pays for it on every call')."
+    fix: "Keep one half: 'Every model call in a turn resends AGENTS.md.' (the reader can multiply)."
+

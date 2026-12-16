@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import type { Mode } from './api'
+import type { Finding, Mode, Page } from './api'
 import Editor from './components/Editor.vue'
+import ExplainView from './components/ExplainView.vue'
 import FindingCard from './components/FindingCard.vue'
 import Preview from './components/Preview.vue'
 import RulesPanel from './components/RulesPanel.vue'
@@ -11,6 +12,32 @@ import { buildSamples, type Sample } from './lib/samples'
 
 const o = useOccam()
 const { text, mode, uiScope, visible, keys, activeKey, hoveredKey, status, result } = o
+
+function readPageFromLocation(): Page {
+  const path = window.location.pathname.replace(/\/+$/, '')
+  return path === '/explain' || window.location.hash === '#explain' ? 'explain' : 'check'
+}
+
+const page = ref<Page>(readPageFromLocation())
+const explainMs = ref<number | null>(null)
+const explainRef = ref<InstanceType<typeof ExplainView>>()
+
+watch(page, (p) => {
+  const target = p === 'explain' ? '/explain' : '/'
+  if (window.location.pathname !== target) window.history.pushState(null, '', target)
+  if (p === 'check') nextTick(measure)
+})
+
+function onPopState() {
+  page.value = readPageFromLocation()
+}
+
+function inspectFinding(f: Finding) {
+  const rule = o.rulesById.value.get(f.rule_id)
+  const firstTree = rule?.conditions.find((c) => c.kind === 'tree')?.expr ?? ''
+  page.value = 'explain'
+  nextTick(() => explainRef.value?.inspect(f.context_text, firstTree))
+}
 
 const tab = ref<'findings' | 'rules'>('findings')
 const editor = ref<InstanceType<typeof Editor> | InstanceType<typeof Preview>>()
@@ -62,6 +89,7 @@ watch(activeKey, (k) => {
 })
 
 function onKey(e: KeyboardEvent) {
+  if (page.value !== 'check') return
   if ((e.altKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) || e.key === 'F8') {
     e.preventDefault()
     o.step(e.key === 'ArrowUp' || (e.key === 'F8' && e.shiftKey) ? -1 : 1)
@@ -93,11 +121,13 @@ let ro: ResizeObserver | undefined
 
 onMounted(() => {
   window.addEventListener('keydown', onKey)
+  window.addEventListener('popstate', onPopState)
   ro = new ResizeObserver(() => measure())
   if (scroller.value) ro.observe(scroller.value)
 })
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKey)
+  window.removeEventListener('popstate', onPopState)
   ro?.disconnect()
 })
 
@@ -124,6 +154,7 @@ const cleanState = computed(
 <template>
   <div class="flex h-full flex-col">
     <TopBar
+      v-model:page="page"
       v-model:mode="mode"
       v-model:ui-scope="uiScope"
       :detected="detected"
@@ -132,12 +163,19 @@ const cleanState = computed(
       :hidden="o.hiddenSeverities.value"
       :status="status"
       :model="o.health.value?.model ?? null"
-      :ms="text.trim() ? (result?.ms ?? null) : null"
+      :ms="page === 'explain' ? explainMs : text.trim() ? (result?.ms ?? null) : null"
       :error="o.error.value"
       @toggle-severity="o.toggleSeverity"
     />
 
-    <div class="flex min-h-0 flex-1 flex-col md:flex-row">
+    <ExplainView
+      v-if="page === 'explain'"
+      ref="explainRef"
+      :status="status"
+      @latency="explainMs = $event"
+    />
+
+    <div v-show="page === 'check'" class="flex min-h-0 flex-1 flex-col md:flex-row">
       <main
         class="relative min-h-0 min-w-0 flex-1"
         @dragover.prevent="dragging = true"
@@ -281,6 +319,7 @@ const cleanState = computed(
                 :explanation="keys[i] === activeKey ? o.explanation(f) : undefined"
                 @select="activate(keys[i], 'panel')"
                 @hover="hoveredKey = $event ? keys[i] : null"
+                @inspect="inspectFinding(f)"
               />
             </div>
           </template>

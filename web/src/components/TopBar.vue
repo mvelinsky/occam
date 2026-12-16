@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { SEVERITIES, type Mode, type Severity } from '../api'
+import { SEVERITIES, type Mode, type Page, type Severity } from '../api'
 import type { Status } from '../composables/useOccam'
 
 defineProps<{
@@ -12,10 +12,15 @@ defineProps<{
   ms: number | null
   error: string | null
 }>()
+const page = defineModel<Page>('page', { required: true })
 const mode = defineModel<Mode>('mode', { required: true })
 const uiScope = defineModel<string>('uiScope', { required: true })
 defineEmits<{ toggleSeverity: [s: Severity] }>()
 
+const PAGES: { id: Page; label: string }[] = [
+  { id: 'check', label: 'Check' },
+  { id: 'explain', label: 'Explain' },
+]
 const MODES: { id: Mode; label: string }[] = [
   { id: 'auto', label: 'Auto' },
   { id: 'markdown', label: 'Markdown' },
@@ -27,7 +32,7 @@ const SHORT: Record<string, string> = { markdown: 'md', typst: 'typ', ui: 'ui' }
 </script>
 
 <template>
-  <header class="flex h-12 shrink-0 items-center gap-5 border-b border-zinc-800/70 px-4">
+  <header class="flex h-12 shrink-0 items-center gap-4 border-b border-zinc-800/70 px-4">
     <div class="flex items-center gap-2 select-none">
       <svg viewBox="0 0 20 20" class="size-[18px]" aria-hidden="true">
         <rect width="20" height="20" rx="5" class="fill-zinc-100" />
@@ -36,30 +41,46 @@ const SHORT: Record<string, string> = { markdown: 'md', typst: 'typ', ui: 'ui' }
       <span class="text-[14px] font-medium tracking-tight text-zinc-100">occam</span>
     </div>
 
-    <nav class="flex items-center rounded-md bg-zinc-900/80 p-0.5 text-[12px]">
+    <nav class="flex items-center rounded-md border border-zinc-800/80 bg-zinc-900/60 p-0.5 text-[12px]">
       <button
-        v-for="m in MODES"
-        :key="m.id"
+        v-for="p in PAGES"
+        :key="p.id"
         class="rounded-[5px] px-2.5 py-1 transition-colors"
-        :class="mode === m.id ? 'bg-zinc-800 text-zinc-100 shadow-sm' : 'text-zinc-500 hover:text-zinc-300'"
-        @click="mode = m.id"
+        :class="page === p.id ? 'bg-zinc-800 text-zinc-100 shadow-sm' : 'text-zinc-500 hover:text-zinc-300'"
+        @click="page = p.id"
       >
-        {{ m.label }}<span v-if="m.id === 'auto' && mode === 'auto' && detected" class="ml-1 text-zinc-500">· {{ SHORT[detected] }}</span>
+        {{ p.label }}
       </button>
     </nav>
 
-    <label v-if="extractor === 'ui-lines'" class="flex items-center gap-1.5 text-[12px] text-zinc-500">
-      unprefixed lines are
-      <select
-        v-model="uiScope"
-        class="rounded-md border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 font-mono text-[11.5px] text-zinc-300 outline-none focus:border-zinc-600"
-      >
-        <option v-for="s in SCOPES" :key="s" :value="s">{{ s }}</option>
-      </select>
-    </label>
+    <template v-if="page === 'check'">
+      <div class="h-4 w-px bg-zinc-800/80" />
+
+      <nav class="flex items-center rounded-md bg-zinc-900/80 p-0.5 text-[12px]">
+        <button
+          v-for="m in MODES"
+          :key="m.id"
+          class="rounded-[5px] px-2.5 py-1 transition-colors"
+          :class="mode === m.id ? 'bg-zinc-800 text-zinc-100 shadow-sm' : 'text-zinc-500 hover:text-zinc-300'"
+          @click="mode = m.id"
+        >
+          {{ m.label }}<span v-if="m.id === 'auto' && mode === 'auto' && detected" class="ml-1 text-zinc-500">· {{ SHORT[detected] }}</span>
+        </button>
+      </nav>
+
+      <label v-if="extractor === 'ui-lines'" class="flex items-center gap-1.5 text-[12px] text-zinc-500">
+        unprefixed lines are
+        <select
+          v-model="uiScope"
+          class="rounded-md border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 font-mono text-[11.5px] text-zinc-300 outline-none focus:border-zinc-600"
+        >
+          <option v-for="s in SCOPES" :key="s" :value="s">{{ s }}</option>
+        </select>
+      </label>
+    </template>
 
     <div class="ml-auto flex items-center gap-4">
-      <div class="flex items-center gap-1">
+      <div v-if="page === 'check'" class="flex items-center gap-1">
         <button
           v-for="s in SEVERITIES"
           :key="s"

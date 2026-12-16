@@ -10,7 +10,7 @@ const props = defineProps<{
   hovered: boolean
   explanation?: Explanation | 'loading' | 'error'
 }>()
-defineEmits<{ select: []; hover: [on: boolean] }>()
+defineEmits<{ select: []; hover: [on: boolean]; inspect: [] }>()
 
 const quote = computed(() => {
   const q = props.finding.matched_text.replace(/\s+/g, ' ').trim()
@@ -62,8 +62,16 @@ const whole = computed(() => props.finding.matched_text.trim() === props.finding
 
       <section>
         <h4 class="mb-2 flex items-center justify-between text-[10px] font-medium tracking-[0.12em] text-zinc-600 uppercase">
-          Why it fired
-          <span class="font-mono tracking-normal normal-case text-zinc-700">{{ finding.rule_id }}</span>
+          <span>Why it fired</span>
+          <span class="flex items-center gap-2 font-mono tracking-normal normal-case">
+            <span class="text-zinc-700">{{ finding.rule_id }}</span>
+            <button
+              class="rounded px-1.5 py-0.5 text-[11px] text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-zinc-200"
+              @click="$emit('inspect')"
+            >
+              Explain →
+            </button>
+          </span>
         </h4>
         <StructureView v-if="explanation && typeof explanation === 'object'" :explanation="explanation" />
         <p v-else-if="explanation === 'error'" class="text-[12px] text-zinc-500">Couldn’t parse this sentence.</p>

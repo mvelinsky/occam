@@ -154,7 +154,7 @@ def test_daemon_autostart_reuse_hot_reload_and_stop(tmp_path: Path, monkeypatch,
         assert status_1 is not None
         first_pid = status_1["pid"]
         assert status_1["requests_served"] == 1
-        assert "en_core_web_sm" in status_1["loaded_models"]
+        assert any(m.startswith("en_core_web_") for m in status_1["loaded_models"])
 
         # 4. Subsequent `occam explain` and `occam model start` reuse the exact same warm PID
         assert cli_main(["explain", "Coding agents execute tool calls."]) == 0
@@ -545,6 +545,76 @@ def test_as_subject_verbs_it_catches_active_pretzel_and_allows_participle() -> N
     # Reduced passive participle `, as reported by the harness` also passes in Typst figure captions
     good_typ = '#figure(image("a.svg"), caption: [The tool calls of a coding agent, as reported by the harness])\n'
     assert ENGINE.check_slots(extract_typst(good_typ, "good.typ")) == []
+
+
+def test_noun_and_wh_zeugma_and_comma_then_verbs_it() -> None:
+    bad_md = (
+        "Finds the files to change, then reads them and what they use.\n\n"
+        "Tracks every call and what it cost.\n\n"
+        "Logs each request and where it went.\n"
+    )
+    good_md = (
+        "Reads target files and their dependencies.\n\n"
+        "Tracks call volume and cost.\n\n"
+        "Configure the API gateway, then verify each route before deploying.\n"
+    )
+    fired = [f.rule_id for f in ENGINE.check_slots(extract_markdown(bad_md, "bad.md"))]
+    assert fired.count("prose.noun-and-wh-clause") == 3
+    assert "prose.comma-then-verbs-it" in fired
+    assert ENGINE.check_slots(extract_markdown(good_md, "good.md")) == []
+
+
+def test_playground_explain_sentences_dsl_and_rule_compat() -> None:
+    from occam.playground import Playground
+
+    pg = Playground(model="en_core_web_sm", config_path=Path(__file__).resolve().parents[1] / "occam.yaml")
+
+    # Multi-sentence paste + live tree_expr matching
+    res = pg.explain(
+        "Coding agents execute tool calls. Harder to spot by eye.",
+        tree_expr="'by' . 'eye'",
+    )
+    assert res["dsl_error"] is None
+    assert len(res["sentences"]) == 2
+    assert res["sentences"][0]["matched_tokens"] == []
+    assert len(res["sentences"][1]["matched_tokens"]) == 2
+    assert res["sentences"][0]["metrics"]["words"] == 5
+
+    # Invalid/in-progress DSL surfaces dsl_error without failing tree generation
+    bad_dsl = pg.explain("Coding agents execute tool calls.", tree_expr="verb >")
+    assert bad_dsl["dsl_error"] is not None
+    assert len(bad_dsl["sentences"]) == 1
+    assert len(bad_dsl["sentences"][0]["tokens"]) >= 5
+
+    # Backward-compatible rule_id condition breakdown for FindingCard
+    rule_res = pg.explain("Harder to spot by eye.", rule_id="prose.craftsman-idiom")
+    assert any(c["passed"] for c in rule_res["conditions"])
+
+
+
+def test_every_so_recap_catches_all_branches_and_spares_gladwell_colon_and_clean_so() -> None:
+    bad_md = (
+        # Branch 1 + 3 + 4 (with ': the instruction tax')
+        "The AGENTS.md is sent again with every model call of a turn, so a run with instructions pays for them on every call: the instruction tax.\n\n"
+        # Same without ': the instruction tax'
+        "The AGENTS.md is sent again with every model call of a turn, so a run with instructions pays for them on every call.\n\n"
+        # Branch 2 (every ... , so <noun> <verbs> it)
+        "The config is parsed on every boot, so the worker reloads it at startup.\n\n"
+        # Branch 4 (without 'every' in clause 1: ', so a <noun> without <X> <verbs> it')
+        "Containers pull the base image on builds, so a pipeline without caching downloads it repeatedly.\n"
+    )
+    good_md = (
+        # Standalone Gladwell colon mic-drop is allowed
+        "Every model call in a turn resends AGENTS.md: the instruction tax.\n\n"
+        # Clean causal ', so' sentences are allowed
+        "The token expired at midnight, so the client refreshed it.\n\n"
+        "Each worker owns its own queue, so contended locks disappear.\n"
+    )
+    fired = [f.rule_id for f in ENGINE.check_slots(extract_markdown(bad_md, "bad.md"))]
+    assert fired == ["prose.every-so-recap"] * 4
+    assert ENGINE.check_slots(extract_markdown(good_md, "good.md")) == []
+
+
 
 
 
