@@ -142,3 +142,69 @@ rules:
       - tree: "[POS IN (NOUN,PROPN,PRON)] . ',' . 'and|or' . 'what|where|how|why' . 'it|they' < finite_verb"
     message: "Zeugma ('reads them and what they use') bolts a lazy 'what/how it <verbs>' clause onto a noun instead of naming the second noun."
     fix: "Replace the 'what/how/where it <verbs>' clause with the actual noun ('their dependencies', 'its cost', 'its destination')."
+
+  - id: slop.staged-contrast
+    allow: ["|"]
+    scope: [prose.body]
+    severity: warning
+    any:
+      - tree: "[IS_SENT_START=true & LOWER=not] . 'a|an|just|only|merely|primarily|every' .. '—|:'"
+      - tree: "'not' . 'just|only|merely|simply' .. 'but|—'"
+    message: "The contrast delays the main point."
+    fix: "State the requirement directly. Keep each condition."
+
+  - id: slop.vague-criterion
+    allow: ["|"]
+    scope: [prose.body]
+    severity: warning
+    any:
+      - tree: "@use|add|make|write|provide|ensure|include|keep|set|pick|insert|test|apply|give|replace >dobj noun >amod 'appropriate|proper|reasonable|suitable|adequate|sensible|nice'"
+      - tree: "@use|add|make|write|provide|ensure|include|keep|set|pick|insert|test|apply|give >prep 'with' >pobj noun >amod 'appropriate|proper|reasonable|suitable|adequate|sensible|nice'"
+    message: "The instruction gives no clear criterion."
+    fix: "Specify the value, range, or test."
+
+  - id: slop.virtue-no-op
+    allow: ["|"]
+    scope: [prose.body]
+    severity: info
+    all:
+      - not_tree: "'specific' >prep 'about'"
+    any:
+      - tree: "[IS_SENT_START=true & LOWER=be] > 'systematic|thorough|specific|careful|focused|precise|rigorous|concise|meticulous|methodical|pragmatic|opinionated|skeptical|honest|objective|decisive|direct'"
+      - tree: "@use|apply|exercise >dobj @judgement|judgment|discretion"
+      - tree: "[IS_SENT_START=true & LOWER=consider] >dobj 'possibilities'"
+    message: "The instruction asks for a quality without a specific check."
+    fix: "Specify the check or the acceptance criterion."
+
+  - id: slop.sales-adjective
+    allow:
+      - "|"
+      - "standard and comprehensive"
+      - "standard & comprehensive"
+      - "standard or comprehensive"
+      - "standard/comprehensive"
+      - "comprehensive mode"
+      - "comprehensive review"
+      - "comprehensive:"
+      - "inflation:"
+    scope: [prose.*]
+    severity: info
+    any:
+      - tree: "'comprehensive|rigorous|robust|seamless|seamlessly|powerful|meticulous|meticulously|crucial|pivotal|paramount|invaluable'"
+      - tree: "@leverage+lexical_verb"
+    message: "A promotional term can obscure the technical claim."
+    fix: "State the measurable property or use a direct verb."
+
+  - id: slop.dramatic-fragment
+    allow: ["|"]
+    scope: [prose.body]
+    severity: info
+    all:
+      - metric: "words <= 4"
+    any:
+      - tree: "[IS_SENT_START=true & LOWER IN (always,never,period,ever)] . '.'"
+      - tree: "[IS_SENT_START=true & LOWER=that] . \"'s\" . 'it' . '.'"
+      - tree: "[IS_SENT_START=true & LOWER=no] . '\"'"
+      - tree: "[IS_SENT_START=true & LOWER=no] . 'rounding|exceptions|excuses|shortcuts'"
+    message: "A short fragment adds emphasis."
+    fix: "Include the condition in the previous sentence."

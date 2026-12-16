@@ -198,3 +198,33 @@ examples:
     - bad: Reads target files and what they import.
       good: Reads target files and their imports.
       matched_text: files and what they import
+  slop.staged-contrast:
+    rule_hash: 0220618d36af
+    items:
+    - bad: Not a style rule — a build requirement.
+      good: The build fails when the import order is wrong.
+      matched_text: Not a style rule —
+  slop.vague-criterion:
+    rule_hash: f0809f7851c1
+    items:
+    - bad: Add appropriate logging to the payment handler.
+      good: Log the order ID and the HTTP status in the payment handler.
+      matched_text: Add appropriate logging
+  slop.virtue-no-op:
+    rule_hash: 8c9584d0c2bf
+    items:
+    - bad: Be thorough when you check the migration.
+      good: Run each migration on an empty database and on a copy of production.
+      matched_text: Be thorough
+  slop.sales-adjective:
+    rule_hash: 020de97e33c0
+    items:
+    - bad: The script gives a comprehensive overview of failed jobs.
+      good: The script lists the failed jobs of the last 7 days.
+      matched_text: comprehensive
+  slop.dramatic-fragment:
+    rule_hash: f6883ab15164
+    items:
+    - bad: Always.
+      good: Run the linter before each commit.
+      matched_text: Always.
