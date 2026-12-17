@@ -50,7 +50,7 @@ const SCENARIOS: Scenario[] = [
 
 const CYCLE_MS = 6500
 const UV_CMD = 'uv tool install occam-lint'
-const SKILL_CMD = 'npx skills add https://gitlab.com/martin30/occam'
+const SKILL_CMD = 'npx skills add mvelinsky/occam'
 
 const scenarioIndex = ref(0)
 const cycleKey = ref(0)
