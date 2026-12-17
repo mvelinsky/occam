@@ -377,38 +377,73 @@ def start_daemon(
                 **popen_kwargs,
             )
 
-        deadline = time.monotonic() + 20.0
-        while time.monotonic() < deadline:
-            exit_code = proc.poll()
-            if exit_code is not None:
-                tail = ""
+        started_mono = time.monotonic()
+        deadline = started_mono + 20.0
+        show_spinner = bool(getattr(sys.stderr, "isatty", lambda: False)())
+        spinner_frames = ("⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏")
+        spinner_shown = False
+        last_draw = 0.0
+        frame_idx = 0
+        model_label = effective_model if effective_model and effective_model != "auto" else "spaCy"
+
+        def _clear_spinner() -> None:
+            if spinner_shown:
                 try:
-                    tail = log_path.read_text(encoding="utf-8", errors="replace").strip()[-800:]
+                    sys.stderr.write("\r\033[2K")
+                    sys.stderr.flush()
                 except OSError:
                     pass
-                detail = f": {tail}" if tail else ""
-                raise DaemonUnavailableError(
-                    f"Occam model daemon exited during startup (code {exit_code}){detail}"
-                )
 
-            new_state = _read_state(sdir)
-            if new_state and new_state.get("pid") == proc.pid:
-                try:
-                    status_resp = _send_raw_rpc(
-                        new_state,
-                        {"action": "status"},
-                        connect_timeout=0.5,
-                        read_timeout=2.0,
+        try:
+            while time.monotonic() < deadline:
+                exit_code = proc.poll()
+                if exit_code is not None:
+                    tail = ""
+                    try:
+                        tail = log_path.read_text(encoding="utf-8", errors="replace").strip()[-800:]
+                    except OSError:
+                        pass
+                    detail = f": {tail}" if tail else ""
+                    raise DaemonUnavailableError(
+                        f"Occam model daemon exited during startup (code {exit_code}){detail}"
                     )
-                    if status_resp.get("ok"):
-                        status_resp["state_dir"] = str(sdir)
-                        return status_resp, True
-                except (OSError, EOFError, ValueError, json.JSONDecodeError):
-                    pass
-            time.sleep(0.025)
 
-        proc.terminate()
-        raise DaemonUnavailableError("Timed out waiting for Occam model daemon to become ready")
+                new_state = _read_state(sdir)
+                if new_state and new_state.get("pid") == proc.pid:
+                    try:
+                        status_resp = _send_raw_rpc(
+                            new_state,
+                            {"action": "status"},
+                            connect_timeout=0.5,
+                            read_timeout=2.0,
+                        )
+                        if status_resp.get("ok"):
+                            status_resp["state_dir"] = str(sdir)
+                            return status_resp, True
+                    except (OSError, EOFError, ValueError, json.JSONDecodeError):
+                        pass
+
+                now = time.monotonic()
+                elapsed = now - started_mono
+                if show_spinner and elapsed >= 0.25 and (now - last_draw) >= 0.1:
+                    frame = spinner_frames[frame_idx % len(spinner_frames)]
+                    frame_idx += 1
+                    last_draw = now
+                    spinner_shown = True
+                    try:
+                        sys.stderr.write(
+                            f"\r\033[2K\033[2m{frame} Warming Occam daemon ({model_label})… {elapsed:.1f}s\033[0m"
+                        )
+                        sys.stderr.flush()
+                    except OSError:
+                        show_spinner = False
+
+                time.sleep(0.025)
+
+            proc.terminate()
+            raise DaemonUnavailableError("Timed out waiting for Occam model daemon to become ready")
+        finally:
+            _clear_spinner()
 
 
 def daemon_request(
