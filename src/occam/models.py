@@ -11,17 +11,21 @@ directory to `sys.path`.
 from __future__ import annotations
 
 from contextlib import contextmanager
+import hashlib
+import hmac
 import importlib
 import importlib.metadata
 import importlib.util
 import os
 from pathlib import Path
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
 from typing import Iterator
 import urllib.error
+import urllib.parse
 import urllib.request
 import zipfile
 
@@ -46,6 +50,50 @@ KNOWN_SPACY_MODELS: dict[str, tuple[str, str]] = {
 
 DEFAULT_RELEASE_BASE = "https://github.com/explosion/spacy-models/releases/download"
 
+# Official SHA-256 digests from Explosion's spacy-models GitHub release notes.
+KNOWN_MODEL_SHA256: dict[tuple[str, str], str] = {
+    ("en_core_web_sm", "3.8.0"): "1932429db727d4bff3deed6b34cfc05df17794f4a52eeb26cf8928f7c1a0fb85",
+    ("en_core_web_md", "3.8.0"): "5e6329fe3fecedb1d1a02c3ea2172ee0fede6cea6e4aefb6a02d832dba78a310",
+    ("en_core_web_trf", "3.8.0"): "272a31e9d8530d1e075351d30a462d7e80e31da23574f1b274e200f3fff35bf5",
+}
+
+_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+
+
+def _ensure_owned_dir(path: Path, *, mode: int | None = None) -> Path:
+    if path.is_symlink():
+        raise OSError(f"Refusing symlink directory: {path}")
+    if mode is not None:
+        path.mkdir(parents=True, exist_ok=True, mode=mode)
+    else:
+        path.mkdir(parents=True, exist_ok=True)
+    st = path.lstat()
+    if not stat.S_ISDIR(st.st_mode):
+        raise OSError(f"Expected directory at {path}")
+    if hasattr(os, "getuid") and st.st_uid != os.getuid():
+        raise OSError(f"Refusing directory not owned by current user: {path}")
+    return path.resolve()
+
+
+def _validate_model_url(url: str) -> str:
+    parsed = urllib.parse.urlparse(url)
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme == "https" and host:
+        return url
+    if parsed.scheme == "http" and host in _LOOPBACK_HOSTS:
+        return url
+    raise RuntimeError(
+        f"Refusing unsafe model download URL {url!r} (only https:// or loopback http:// is allowed)"
+    )
+
+
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
 
 def model_cache_dir() -> Path:
     explicit = os.environ.get("OCCAM_MODEL_DIR", "").strip()
@@ -55,15 +103,17 @@ def model_cache_dir() -> Path:
         return path
 
     xdg = os.environ.get("XDG_CACHE_HOME", "").strip()
-    candidates = []
+    candidates: list[tuple[Path, bool]] = []
     if xdg:
-        candidates.append(Path(xdg).expanduser() / "occam" / "models")
-    candidates.append(Path.home() / ".cache" / "occam" / "models")
+        candidates.append((Path(xdg).expanduser() / "occam" / "models", False))
+    candidates.append((Path.home() / ".cache" / "occam" / "models", False))
     uid = os.getuid() if hasattr(os, "getuid") else 0
-    candidates.append(Path(tempfile.gettempdir()) / f"occam-models-{uid}")
+    candidates.append((Path(tempfile.gettempdir()) / f"occam-models-{uid}", True))
 
-    for cand in candidates:
+    for cand, is_shared_tmp in candidates:
         try:
+            if is_shared_tmp:
+                return _ensure_owned_dir(cand, mode=0o700)
             resolved = cand.resolve()
             resolved.mkdir(parents=True, exist_ok=True)
             return resolved
@@ -248,7 +298,12 @@ def download_spacy_model(
             return pkg_dir
 
         ver = _compatible_model_version()
-        url = model_wheel_url(model_name, ver)
+        url = _validate_model_url(model_wheel_url(model_name, ver))
+        custom_base = os.environ.get("OCCAM_MODEL_BASE_URL", "").strip()
+        explicit_sha = os.environ.get("OCCAM_MODEL_SHA256", "").strip().lower()
+        expected_sha256 = explicit_sha or (
+            KNOWN_MODEL_SHA256.get((model_name, ver)) if not custom_base else None
+        )
         if not quiet:
             print(
                 f"\033[2m○ Downloading spaCy model {model_name}-{ver} ({size_hint}) from Explosion GitHub releases…\033[0m",
@@ -267,6 +322,13 @@ def download_spacy_model(
                 raise RuntimeError(
                     f"Failed downloading spaCy model {model_name} from {url}: {exc}"
                 ) from exc
+
+            if expected_sha256:
+                actual_sha256 = _sha256_file(wheel_file)
+                if not hmac.compare_digest(actual_sha256, expected_sha256):
+                    raise RuntimeError(
+                        f"SHA-256 mismatch for {model_name}-{ver}: expected {expected_sha256}, got {actual_sha256}"
+                    )
 
             staging = tmp_root / "unpacked"
             staging.mkdir(parents=True, exist_ok=True)

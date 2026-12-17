@@ -15,7 +15,9 @@ from occam.cli import main as cli_main
 from occam.config import default_config_path, occam_root_dir
 from occam.engine import default_rules_dir
 from occam.models import (
+    _ensure_owned_dir,
     _safe_extract_wheel,
+    _validate_model_url,
     bundled_models_dir,
     download_spacy_model,
     ensure_spacy_model,
@@ -195,4 +197,73 @@ def test_interactive_first_run_prompt_picks_tiny_or_big(
     finally:
         httpd.shutdown()
         httpd.server_close()
+
+
+def test_model_url_scheme_and_sha256_validation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    assert _validate_model_url("https://github.com/explosion/spacy-models/releases/download/x.whl").startswith("https://")
+    assert _validate_model_url("http://127.0.0.1:8000/x.whl").startswith("http://127.0.0.1")
+
+    for bad_url in ("file:///etc/passwd", "http://example.com/evil.whl", "ftp://example.com/evil.whl"):
+        with pytest.raises(RuntimeError, match="unsafe model download URL"):
+            _validate_model_url(bad_url)
+
+    server_root = tmp_path / "releases"
+    _build_fake_model_wheel(server_root, "en_core_web_sm", "3.8.0")
+    cache_dir = tmp_path / "sha_cache"
+    monkeypatch.setenv("OCCAM_MODEL_DIR", str(cache_dir))
+    monkeypatch.setenv("OCCAM_SPACY_MODEL_VERSION", "3.8.0")
+    monkeypatch.setenv("OCCAM_MODEL_SHA256", "0" * 64)
+
+    handler = partial(SimpleHTTPRequestHandler, directory=str(server_root))
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    port = httpd.server_address[1]
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+    try:
+        monkeypatch.setenv("OCCAM_MODEL_BASE_URL", f"http://127.0.0.1:{port}")
+        with pytest.raises(RuntimeError, match="SHA-256 mismatch"):
+            download_spacy_model("en_core_web_sm", quiet=True)
+        assert not (cache_dir / "en_core_web_sm").exists()
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+
+
+def test_shared_tmp_symlink_rejected(tmp_path: Path) -> None:
+    from occam.daemon import _ensure_owned_state_dir
+
+    real_dir = tmp_path / "real"
+    real_dir.mkdir()
+    link = tmp_path / "symlink_dir"
+    link.symlink_to(real_dir)
+
+    with pytest.raises(OSError, match="symlink"):
+        _ensure_owned_dir(link, mode=0o700)
+    with pytest.raises(OSError, match="symlink"):
+        _ensure_owned_state_dir(link)
+
+
+def test_playground_rejects_bad_content_length() -> None:
+    import io
+    from occam.playground import Handler
+
+    captured: list[tuple[int, bytes]] = []
+
+    class DummyHandler(Handler):
+        def __init__(self, content_length: str) -> None:
+            self.path = "/api/check"
+            self.headers = {"Content-Length": content_length}  # type: ignore[assignment]
+            self.rfile = io.BytesIO(b"{}")
+
+        def _send(self, status: int, body: bytes, ctype: str) -> None:
+            captured.append((int(status), body))
+
+    DummyHandler("-5").do_POST()
+    assert captured[-1][0] == 400
+
+    DummyHandler("not-a-number").do_POST()
+    assert captured[-1][0] == 400
+
+    DummyHandler(str(Handler.MAX_POST_BYTES + 1)).do_POST()
+    assert captured[-1][0] == 413
 

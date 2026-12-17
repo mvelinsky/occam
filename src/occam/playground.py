@@ -433,10 +433,20 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"error": "not found"}, HTTPStatus.NOT_FOUND)
         self._static(path)
 
+    MAX_POST_BYTES = 4 * 1024 * 1024
+
     def do_POST(self) -> None:
         path = self.path.split("?", 1)[0]
         try:
-            length = int(self.headers.get("Content-Length") or 0)
+            raw_len = self.headers.get("Content-Length") or "0"
+            try:
+                length = int(raw_len)
+            except ValueError:
+                return self._json({"error": "invalid Content-Length"}, HTTPStatus.BAD_REQUEST)
+            if length < 0:
+                return self._json({"error": "invalid Content-Length"}, HTTPStatus.BAD_REQUEST)
+            if length > self.MAX_POST_BYTES:
+                return self._json({"error": "request body too large"}, HTTPStatus.REQUEST_ENTITY_TOO_LARGE)
             req = json.loads(self.rfile.read(length) or b"{}")
             text = str(req.get("text") or "")
             if path == "/api/check":
@@ -460,9 +470,10 @@ class Handler(BaseHTTPRequestHandler):
         if not DIST.is_dir():
             msg = b"Frontend not built. Run `npm install && npm run build` in web/ and reload."
             return self._send(200, msg, "text/plain; charset=utf-8")
-        target = (DIST / path.lstrip("/")).resolve()
-        if not target.is_file() or DIST not in target.parents:
-            target = DIST / "index.html"
+        dist_root = DIST.resolve()
+        target = (dist_root / path.lstrip("/")).resolve()
+        if not target.is_file() or dist_root not in target.parents:
+            target = dist_root / "index.html"
         ctype = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
         self._send(200, target.read_bytes(), ctype)
 

@@ -38,6 +38,11 @@ trf = [
 [project.scripts]
 occam = "occam.cli:main"
 
+[project.urls]
+Homepage = "https://mvelinsky.github.io/occam/"
+Repository = "https://github.com/mvelinsky/occam"
+Issues = "https://github.com/mvelinsky/occam/issues"
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"

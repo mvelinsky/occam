@@ -15,7 +15,7 @@
   "wheels": [
     {
       "name": "spacy_pure_deps-1.0.0-py3-none-any.whl",
-      "bytes": 595950
+      "bytes": 595949
     },
     {
       "name": "murmurhash-1.0.12-cp312-cp312-pyodide_2024_0_wasm32.whl",
@@ -51,7 +51,7 @@
     },
     {
       "name": "occam_lint-0.1.0-py3-none-any.whl",
-      "bytes": 70107
+      "bytes": 71290
     }
   ]
 }

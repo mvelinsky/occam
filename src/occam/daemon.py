@@ -18,6 +18,7 @@ import secrets
 import signal
 import socket
 import socketserver
+import stat
 import subprocess
 import sys
 import tempfile
@@ -45,6 +46,18 @@ class DaemonExecutionError(DaemonError):
     """Raised when the daemon handled a request and reported an error."""
 
 
+def _ensure_owned_state_dir(path: Path) -> Path:
+    if path.is_symlink():
+        raise OSError(f"Refusing symlink state directory: {path}")
+    path.mkdir(parents=True, exist_ok=True, mode=0o700)
+    st = path.lstat()
+    if not stat.S_ISDIR(st.st_mode):
+        raise OSError(f"Expected directory at {path}")
+    if hasattr(os, "getuid") and st.st_uid != os.getuid():
+        raise OSError(f"Refusing state directory not owned by current user: {path}")
+    return path.resolve()
+
+
 def resolve_state_dir(explicit: Path | None = None) -> Path:
     if explicit is not None:
         d = explicit.expanduser().resolve()
@@ -59,11 +72,13 @@ def resolve_state_dir(explicit: Path | None = None) -> Path:
 
     uid = os.getuid() if hasattr(os, "getuid") else 0
     candidates = [
-        Path(tempfile.gettempdir()) / f"occam-{uid}",
-        Path(__file__).resolve().parents[2] / ".occam",
+        (Path(tempfile.gettempdir()) / f"occam-{uid}", True),
+        (Path(__file__).resolve().parents[2] / ".occam", False),
     ]
-    for cand in candidates:
+    for cand, is_shared_tmp in candidates:
         try:
+            if is_shared_tmp:
+                return _ensure_owned_state_dir(cand)
             cand.mkdir(parents=True, exist_ok=True, mode=0o700)
             return cand
         except OSError:
