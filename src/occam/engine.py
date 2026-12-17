@@ -13,10 +13,11 @@ import spacy
 from spacy.matcher import DependencyMatcher
 import yaml
 
-from occam.config import OccamConfig, ParserKind, load_config, resolve_rule_path
+from occam.config import OccamConfig, ParserKind, load_config, occam_root_dir, resolve_rule_path
 from occam.dsl import compile_tree_dsl
 from occam.extract import TextSlot, extract_with_parser
 from occam.metrics import compute_span_metrics, eval_metric_expr
+from occam.models import ensure_spacy_model, find_installed_model, register_model_cache_path
 
 
 class ConditionSpec(BaseModel):
@@ -152,34 +153,37 @@ class CompiledRule:
 
 
 def resolve_spacy_model_name(preferred: str | None = None) -> str:
+    found = find_installed_model(preferred)
+    if found is not None:
+        return found
     if preferred and preferred != "auto":
-        candidates = [preferred]
-    else:
-        candidates = ["en_core_web_trf", "en_core_web_md", "en_core_web_sm"]
-    for name in candidates:
-        if spacy.util.is_package(name) or Path(name).exists():
-            return name
-    # Fallback return first candidate so load_spacy_model tries spacy.load directly
-    return candidates[0]
+        return preferred
+    return "en_core_web_sm"
 
 
 def load_spacy_model(preferred: str | None = None) -> Any:
-    if preferred and preferred != "auto":
-        candidates = [preferred]
-    else:
-        candidates = ["en_core_web_trf", "en_core_web_md", "en_core_web_sm"]
+    register_model_cache_path()
+    is_auto = preferred is None or preferred == "auto"
+    candidates = ["en_core_web_trf", "en_core_web_md", "en_core_web_sm"] if is_auto else [preferred]
     for name in candidates:
         try:
             return spacy.load(name, exclude=["ner"])
-        except OSError:
+        except (OSError, ImportError, ValueError):
+            if not is_auto and name == "en_core_web_trf":
+                try:
+                    import spacy_transformers  # noqa: F401
+                except ImportError as exc:
+                    raise RuntimeError(
+                        'en_core_web_trf requires spacy-transformers. Install with: uv tool install "occam-lint[trf]"'
+                    ) from exc
             continue
-    raise RuntimeError(
-        "No spaCy English model installed. Run: uv sync"
-    )
+
+    downloaded = ensure_spacy_model(preferred)
+    return spacy.load(downloaded, exclude=["ner"])
 
 
 def default_rules_dir() -> Path:
-    return Path(__file__).resolve().parents[2] / "rules"
+    return occam_root_dir() / "rules"
 
 
 def is_examples_sidecar(path: Path) -> bool:

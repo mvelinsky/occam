@@ -43,6 +43,9 @@ class OccamConfig(BaseModel):
 
 
 def occam_root_dir() -> Path:
+    bundled = Path(__file__).resolve().parent / "_bundled"
+    if (bundled / "occam.yaml").is_file():
+        return bundled
     return Path(__file__).resolve().parents[2]
 
 

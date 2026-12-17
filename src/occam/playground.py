@@ -18,6 +18,7 @@ import webbrowser
 
 from spacy.matcher import DependencyMatcher
 
+from occam.config import occam_root_dir
 from occam.dsl import compile_tree_dsl, describe_token_aliases
 from occam.engine import CompiledRule, OccamEngine
 from occam.extract import (
@@ -29,7 +30,7 @@ from occam.extract import (
 )
 from occam.metrics import compute_span_metrics
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = occam_root_dir()
 WEB = ROOT / "web"
 DIST = WEB / "dist"
 

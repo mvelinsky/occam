@@ -10,6 +10,7 @@ import re
 import sys
 from typing import Any
 
+from occam import __version__
 from occam.daemon import (
     DEFAULT_IDLE_TIMEOUT,
     DaemonError,
@@ -879,7 +880,24 @@ def cmd_model(args: argparse.Namespace) -> int:
             _print_daemon_status(status, fmt=fmt, headline="Restarted Occam model daemon")
             return 0
 
-    except DaemonError as exc:
+        if action == "pull":
+            from occam.models import DEFAULT_FALLBACK_MODEL, download_spacy_model
+
+            target_model = getattr(args, "target_model", None) or args.model or DEFAULT_FALLBACK_MODEL
+            if target_model == "auto":
+                target_model = DEFAULT_FALLBACK_MODEL
+            pkg_dir = download_spacy_model(
+                target_model,
+                quiet=(fmt == "json"),
+                force=bool(getattr(args, "force", False)),
+            )
+            if fmt == "json":
+                print(json.dumps({"model": target_model, "path": str(pkg_dir)}, indent=2))
+            elif not getattr(args, "force", False):
+                print(f"{GREEN}✓ Model ready:{RESET} {BOLD}{target_model}{RESET} {DIM}({pkg_dir}){RESET}")
+            return 0
+
+    except (DaemonError, RuntimeError) as exc:
         print(f"{RED}error:{RESET} {exc}", file=sys.stderr)
         return 2
 
@@ -892,7 +910,7 @@ def _inject_default_check_subcommand(raw_args: list[str]) -> list[str]:
     n = len(raw_args)
     while idx < n:
         tok = raw_args[idx]
-        if tok in {"-h", "--help"}:
+        if tok in {"-h", "--help", "-V", "--version"}:
             return raw_args
         if tok == "--no-daemon":
             idx += 1
@@ -919,6 +937,7 @@ def main(argv: list[str] | None = None) -> int:
         prog="occam",
         description="Occam: syntax-tree prose, Typst, and UI microcopy linter.",
     )
+    parser.add_argument("-V", "--version", action="version", version=f"%(prog)s {__version__}")
     parser.add_argument("--model", default=None, help="spaCy model name (e.g. auto, en_core_web_sm, en_core_web_trf)")
     parser.add_argument("-c", "--config", default=None, help="Path to occam.yaml configuration file")
     parser.add_argument(
@@ -1042,6 +1061,16 @@ def main(argv: list[str] | None = None) -> int:
         help=f"Auto-stop after N idle seconds (default: {DEFAULT_IDLE_TIMEOUT}, 0 = never)",
     )
     p_m_restart.add_argument("-f", "--format", choices=["pretty", "json"], default="pretty")
+
+    p_m_pull = model_sub.add_parser("pull", help="Download a spaCy model into Occam's local cache")
+    p_m_pull.add_argument(
+        "target_model",
+        nargs="?",
+        default=None,
+        help="Model name (en_core_web_sm, en_core_web_md, or en_core_web_trf; default: en_core_web_sm)",
+    )
+    p_m_pull.add_argument("-F", "--force", action="store_true", help="Re-download even if already cached")
+    p_m_pull.add_argument("-f", "--format", choices=["pretty", "json"], default="pretty")
 
     p_model.set_defaults(func=cmd_model)
 

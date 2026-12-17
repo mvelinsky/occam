@@ -1,15 +1,30 @@
 [project]
-name = "occam"
+name = "occam-lint"
 version = "0.1.0"
-description = "Syntax-tree linter for prose and UI microcopy. Shave off needless words."
+description = "Syntax-tree linter for prose, Typst papers, and UI microcopy. Shave off needless words."
+readme = "README.md"
+license = "MIT"
 requires-python = ">=3.11"
+authors = [
+    { name = "Martin Velinsky" },
+]
+keywords = ["linter", "prose", "markdown", "typst", "ui", "spacy", "llm"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development :: Quality Assurance",
+    "Topic :: Text Processing :: Linguistic",
+]
 dependencies = [
     "pydantic>=2.7.0",
     "pyyaml>=6.0.1",
     "spacy>=3.8.0,<3.9.0",
-    "spacy-transformers>=1.3.5",
-    "en-core-web-sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl",
-    "en-core-web-trf @ https://github.com/explosion/spacy-models/releases/download/en_core_web_trf-3.8.0/en_core_web_trf-3.8.0-py3-none-any.whl",
 ]
 
 [project.optional-dependencies]
@@ -27,8 +42,33 @@ occam = "occam.cli:main"
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
-[tool.hatch.metadata]
-allow-direct-references = true
+[tool.hatch.build]
+artifacts = [
+    "web/dist/**",
+]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/occam"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"occam.yaml" = "occam/_bundled/occam.yaml"
+"rules/prose.yaml" = "occam/_bundled/rules/prose.yaml"
+"rules/typst.yaml" = "occam/_bundled/rules/typst.yaml"
+"rules/ui.yaml" = "occam/_bundled/rules/ui.yaml"
+"rules/examples.yaml" = "occam/_bundled/rules/examples.yaml"
+"skills" = "occam/_bundled/skills"
+"web/dist" = "occam/_bundled/web/dist"
+
+[tool.hatch.build.targets.sdist]
+only-include = [
+    "src/occam",
+    "occam.yaml",
+    "rules/prose.yaml",
+    "rules/typst.yaml",
+    "rules/ui.yaml",
+    "rules/examples.yaml",
+    "skills",
+    "web/dist",
+    "README.md",
+    "LICENSE",
+]

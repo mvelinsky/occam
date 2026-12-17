@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import argparse
 from contextlib import contextmanager
-import fcntl
 import hashlib
 import hmac
 import json
@@ -24,6 +23,11 @@ import sys
 import tempfile
 import time
 from typing import Any, Iterator
+
+try:
+    import fcntl
+except ImportError:  # pragma: no cover - Windows
+    fcntl = None  # type: ignore[assignment]
 
 DEFAULT_IDLE_TIMEOUT = 1800  # 30 minutes (0 disables idle auto-shutdown)
 PROTOCOL_VERSION = 1
@@ -96,11 +100,13 @@ def _lifecycle_lock(state_dir: Path) -> Iterator[None]:
     lock_path = _lock_file(state_dir)
     fd = os.open(str(lock_path), os.O_CREAT | os.O_RDWR, 0o600)
     try:
-        fcntl.flock(fd, fcntl.LOCK_EX)
+        if fcntl is not None:
+            fcntl.flock(fd, fcntl.LOCK_EX)
         yield
     finally:
         try:
-            fcntl.flock(fd, fcntl.LOCK_UN)
+            if fcntl is not None:
+                fcntl.flock(fd, fcntl.LOCK_UN)
         finally:
             os.close(fd)
 
@@ -297,6 +303,27 @@ def start_daemon(
             # Either dead or running stale Python code -> stop before starting fresh
             _stop_unlocked(sdir)
 
+        # Ensure a spaCy model is downloaded in the foreground before detaching the daemon
+        # so first-run downloads print clear stderr progress and never race the startup timeout.
+        effective_model = model
+        if not effective_model:
+            try:
+                from occam.config import load_config
+
+                cfg, _ = load_config(
+                    explicit_config=Path(config_path) if config_path else None,
+                    start_dir=Path(effective_cwd),
+                )
+                effective_model = cfg.model
+            except Exception:
+                effective_model = "auto"
+        try:
+            from occam.models import ensure_spacy_model
+
+            ensure_spacy_model(effective_model)
+        except RuntimeError as exc:
+            raise DaemonUnavailableError(str(exc)) from exc
+
         log_path = _log_file(sdir)
         cmd = [
             sys.executable,
@@ -318,6 +345,12 @@ def start_daemon(
         env = os.environ.copy()
         env["OCCAM_STATE_DIR"] = str(sdir)
 
+        popen_kwargs: dict[str, Any] = {}
+        if os.name == "nt":
+            popen_kwargs["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        else:
+            popen_kwargs["start_new_session"] = True
+
         with open(log_path, "wb") as log_fh:
             proc = subprocess.Popen(
                 cmd,
@@ -326,7 +359,7 @@ def start_daemon(
                 stderr=subprocess.STDOUT,
                 cwd=effective_cwd,
                 env=env,
-                start_new_session=True,
+                **popen_kwargs,
             )
 
         deadline = time.monotonic() + 20.0

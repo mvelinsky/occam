@@ -30,3 +30,5 @@ ignore:
   - dist
   - build
   - target
+  - .nuxt
+  - .output

@@ -1,13 +1,15 @@
 .venv/
 __pycache__/
 *.pyc
-dist/
+dist
 node_modules/
 *.tsbuildinfo
 build/
 *.egg-info/
 .pytest_cache/
 .occam/
+.nuxt/
+.output/
 .DS_Store
 
 
