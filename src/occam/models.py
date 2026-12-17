@@ -25,6 +25,8 @@ import urllib.error
 import urllib.request
 import zipfile
 
+from occam.config import occam_root_dir
+
 try:
     import fcntl
 except ImportError:  # pragma: no cover - Windows
@@ -70,11 +72,21 @@ def model_cache_dir() -> Path:
     raise RuntimeError("Unable to create a writable Occam model cache directory")
 
 
+def bundled_models_dir() -> Path:
+    return occam_root_dir() / "models"
+
+
 def register_model_cache_path() -> Path:
     cache_dir = model_cache_dir()
-    cache_str = str(cache_dir)
-    if cache_str not in sys.path:
-        sys.path.append(cache_str)
+    changed = False
+    for extra_dir in (cache_dir, bundled_models_dir()):
+        if not extra_dir.is_dir():
+            continue
+        extra_str = str(extra_dir)
+        if extra_str not in sys.path:
+            sys.path.append(extra_str)
+            changed = True
+    if changed:
         importlib.invalidate_caches()
     return cache_dir
 

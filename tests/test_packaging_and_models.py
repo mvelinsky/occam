@@ -16,6 +16,7 @@ from occam.config import default_config_path, occam_root_dir
 from occam.engine import default_rules_dir
 from occam.models import (
     _safe_extract_wheel,
+    bundled_models_dir,
     download_spacy_model,
     ensure_spacy_model,
     find_installed_model,
@@ -94,6 +95,10 @@ def test_default_bundled_or_repo_paths_exist() -> None:
     assert (default_rules_dir() / "prose.yaml").is_file()
     assert (default_rules_dir() / "ui.yaml").is_file()
     assert (default_rules_dir() / "typst.yaml").is_file()
+    bundled_sm = bundled_models_dir() / "en_core_web_sm"
+    assert (bundled_sm / "__init__.py").is_file()
+    assert (bundled_sm / "meta.json").is_file()
+    assert not any(p.name == "ner" for p in bundled_sm.rglob("*") if p.is_dir())
     assert root.is_dir()
 
 

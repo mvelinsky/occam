@@ -1,0 +1,57 @@
+{
+  "pyodideVersion": "0.26.4",
+  "pyodideCdn": "https://cdn.jsdelivr.net/pyodide/v0.26.4/full/",
+  "pyodidePackages": [
+    "numpy",
+    "pydantic",
+    "pyyaml",
+    "packaging",
+    "jinja2",
+    "setuptools",
+    "tqdm",
+    "requests",
+    "smart_open"
+  ],
+  "wheels": [
+    {
+      "name": "spacy_pure_deps-1.0.0-py3-none-any.whl",
+      "bytes": 595950
+    },
+    {
+      "name": "murmurhash-1.0.12-cp312-cp312-pyodide_2024_0_wasm32.whl",
+      "bytes": 18248
+    },
+    {
+      "name": "cymem-2.0.11-cp312-cp312-pyodide_2024_0_wasm32.whl",
+      "bytes": 27740
+    },
+    {
+      "name": "preshed-3.0.9-cp312-cp312-pyodide_2024_0_wasm32.whl",
+      "bytes": 81046
+    },
+    {
+      "name": "srsly-2.5.1-cp312-cp312-pyodide_2024_0_wasm32.whl",
+      "bytes": 613308
+    },
+    {
+      "name": "blis-1.2.0-cp312-cp312-pyodide_2024_0_wasm32.whl",
+      "bytes": 643221
+    },
+    {
+      "name": "thinc-8.3.4-cp312-cp312-pyodide_2024_0_wasm32.whl",
+      "bytes": 555458
+    },
+    {
+      "name": "spacy-3.8.6-cp312-cp312-pyodide_2024_0_wasm32.whl",
+      "bytes": 4179352
+    },
+    {
+      "name": "en_core_web_sm-3.8.0-py3-none-any.whl",
+      "bytes": 7085884
+    },
+    {
+      "name": "occam_lint-0.1.0-py3-none-any.whl",
+      "bytes": 70107
+    }
+  ]
+}
