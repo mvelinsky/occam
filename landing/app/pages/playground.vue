@@ -168,10 +168,10 @@ function compactTree(exp: Explanation): { guide: string; tok: Token; evidence: b
         <NuxtLink to="/" class="brand brand-link">
           <span class="brand-mark" aria-hidden="true">
             <svg viewBox="0 0 20 20" width="16" height="16">
-              <path d="M4 16 L16 4" stroke="#0a0a0a" stroke-width="3.2" stroke-linecap="square" />
+              <path d="M4 16 L16 4" stroke="currentColor" stroke-width="3.2" stroke-linecap="square" />
             </svg>
           </span>
-          <span>OCCAM 0.1</span>
+          <span>OCCAM</span>
         </NuxtLink>
 
         <nav class="pg-mode-tabs" aria-label="Workspace view">

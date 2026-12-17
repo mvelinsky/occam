@@ -7,14 +7,13 @@ export default defineNuxtConfig({
       htmlAttrs: {
         lang: 'en',
       },
-      title: 'OCCAM — Death to Claudish',
+      title: 'OCCAM — Your personal bodyguard against AI-slop',
       meta: [
         { charset: 'utf-8' },
         { name: 'viewport', content: 'width=device-width, initial-scale=1' },
         {
           name: 'description',
-          content:
-            'Syntax-tree prose, Typst, and UI microcopy linter. Every word on this page was written by an LLM at gunpoint.',
+          content: 'Your personal bodyguard against AI-slop. 35 syntax-tree patterns for prose, Typst, and UI.',
         },
       ],
       link: [

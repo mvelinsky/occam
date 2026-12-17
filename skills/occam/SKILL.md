@@ -11,10 +11,10 @@ description: >-
 
 # Occam CLI
 
-`occam` is installed globally on `PATH` and runs `spaCy` dependency-tree and structural-metric rules over prose, Typst papers, and tagged UI microcopy.
+Assume `occam` is already installed on `PATH` and run it directly. **Do NOT read [references/installation.md](references/installation.md) unless invoking `occam` fails because `occam` is not installed (`command not found`).**
 
-- **Zero local setup needed** — when a repo has no `occam.yaml`, `occam` falls back to its built-in master config and rulepacks (`rules/prose.yaml`, `rules/typst.yaml`, and `rules/ui.yaml`).
-- **Warm background daemon** — the first `occam check` or `occam explain` auto-starts a background `spaCy` daemon (`127.0.0.1` loopback, 30-minute idle timeout) so subsequent calls finish in ~50–75ms.
+- **Zero local setup needed** — when a repo has no `occam.yaml`, `occam` falls back to its built-in master config, rulepacks (`rules/prose.yaml`, `rules/typst.yaml`, and `rules/ui.yaml`), and bundled `en_core_web_sm` model.
+- **Warm background daemon** — the first `occam check` or `occam explain` auto-starts a background `spaCy` daemon (`127.0.0.1` loopback, 30-minute idle timeout) so subsequent calls finish in ~55 ms.
 
 ## File Routing
 
@@ -32,12 +32,13 @@ Global flags go **before** the subcommand:
 occam [--model <auto|en_core_web_sm|en_core_web_md|en_core_web_trf>] [-c path/to/occam.yaml] [--no-daemon] <subcommand> ...
 ```
 
-### 1. Lint files or directories (`check`)
+### 1. Lint files, directories, or inline strings (`check`)
 
-`check` is the default subcommand (`occam README.md` equals `occam check README.md`).
+`check` is the default subcommand (`occam README.md` equals `occam check README.md`). Non-path arguments with whitespace lint directly as inline text; `-` reads `stdin`.
 
 ```bash
 occam check README.md docs/ src/components/   # concise 2-line output with inline-highlighted span
+occam "Sentence to lint right from the CLI."  # lint an inline string directly
 occam check -v README.md                      # add rule explanation + razor rewrite hint
 occam check --strict -f compact README.md     # non-zero exit on warnings too; 1-line output
 occam check -f json path/to/file.md           # stable machine-readable JSON for integrations/agents
