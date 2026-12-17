@@ -1,8 +1,13 @@
 export default defineNuxtConfig({
   compatibilityDate: '2026-12-17',
+  ssr: false,
   devtools: { enabled: false },
+  nitro: {
+    preset: 'github_pages',
+  },
   css: ['~/assets/css/main.css'],
   app: {
+    baseURL: process.env.NUXT_APP_BASE_URL || '/',
     head: {
       htmlAttrs: {
         lang: 'en',
