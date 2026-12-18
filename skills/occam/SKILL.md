@@ -11,7 +11,7 @@ description: >-
 
 # Occam CLI
 
-Assume `occam` is already installed on `PATH` and run it directly. **Do NOT read [references/installation.md](references/installation.md) unless invoking `occam` fails because `occam` is not installed (`command not found`).**
+Assume `occam` is already installed on `PATH` and run it directly. If invoking `occam` fails with `command not found`, see [references/installation.md](references/installation.md). For `occam.yaml` configuration, `inherit: false`, disabling rules, and custom rulepacks, see [references/configuration.md](references/configuration.md).
 
 - **Zero local setup needed** — when a repo has no `occam.yaml`, `occam` falls back to its built-in master config, rulepacks (`rules/prose.yaml`, `rules/typst.yaml`, and `rules/ui.yaml`), and bundled `en_core_web_sm` model.
 - **Warm background daemon** — the first `occam check` or `occam explain` auto-starts a background `spaCy` daemon (`127.0.0.1` loopback, 30-minute idle timeout) so subsequent calls finish in ~55 ms.
@@ -107,22 +107,14 @@ occam model stop
 
 ## Optional Repo Configuration (`occam.yaml`)
 
-Create `occam.yaml` in a project root only when overriding defaults:
+Create `occam.yaml` (or `occam.yml`) in a project root to disable built-in rules, add custom rulepacks, or set `inherit: false` to start from scratch. See [references/configuration.md](references/configuration.md) for the full schema.
 
 ```yaml
-model: auto
+inherit: true # default; set false to disable all built-in rules
+disable:
+  - prose.craftsman-idiom
+  - typst.*
 parsers:
   markdown:
-    extensions: [.md, .mdx, .txt]
-    rules: [rules/prose.yaml]
-  typst:
-    extensions: [.typ]
-    rules: [rules/prose.yaml, rules/typst.yaml]
-  ui:
-    extensions: [.tsx, .jsx, .vue, .svelte, .html]
-    attribute: data-occam
-    rules: [rules/ui.yaml]
-disable:
-  - typst.meta-signposting
-ignore: [node_modules, .venv, dist, build]
+    rules: [./rules/house-style.yaml]
 ```

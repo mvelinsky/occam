@@ -267,3 +267,73 @@ def test_playground_rejects_bad_content_length() -> None:
     DummyHandler(str(Handler.MAX_POST_BYTES + 1)).do_POST()
     assert captured[-1][0] == 413
 
+
+def test_config_inherit_true_false_and_glob_disable(tmp_path: Path) -> None:
+    from occam.config import is_rule_disabled, load_config
+    from occam.engine import OccamEngine
+
+    custom_rules = tmp_path / "house.yaml"
+    custom_rules.write_text(
+        "rules:\n"
+        "  - id: house.no-synergy\n"
+        "    severity: error\n"
+        "    scope: [prose.body]\n"
+        "    tree: '@synergy|leverage'\n"
+        "    message: Avoid corporate buzzwords.\n",
+        encoding="utf-8",
+    )
+
+    # 1. Default `inherit: true` merges built-in parsers/rules + appends custom file & inline rules + supports glob disable
+    cfg_inherit = tmp_path / "occam.yml"
+    cfg_inherit.write_text(
+        "disable:\n"
+        "  - prose.craftsman-*\n"
+        "rules:\n"
+        "  - id: house.no-leverage\n"
+        "    severity: error\n"
+        "    scope: [prose.body]\n"
+        "    tree: '@leverage'\n"
+        "    message: Avoid corporate buzzwords.\n"
+        "parsers:\n"
+        "  markdown:\n"
+        "    rules: [house.yaml]\n",
+        encoding="utf-8",
+    )
+    cfg, resolved = load_config(start_dir=tmp_path)
+    assert resolved == cfg_inherit.resolve()
+    assert cfg.inherit is True
+    assert "typst" in cfg.parsers and "ui" in cfg.parsers
+    assert "rules/prose.yaml" in cfg.parsers["markdown"].rules
+    assert "house.yaml" in cfg.parsers["markdown"].rules
+    assert is_rule_disabled("prose.craftsman-idiom", cfg.disable)
+    assert not is_rule_disabled("prose.anaphor-seesaw", cfg.disable)
+
+    import spacy
+
+    blank_nlp = spacy.blank("en")
+    engine_inherit = OccamEngine(config_path=cfg_inherit, nlp=blank_nlp)
+    md_ids = {r.spec.id for r in engine_inherit.rules_for_parser("markdown")}
+    assert "house.no-synergy" in md_ids
+    assert "house.no-leverage" in md_ids
+    assert "prose.anaphor-seesaw" in md_ids
+    assert "prose.craftsman-idiom" not in md_ids
+
+    # 2. `inherit: false` reuses ZERO built-in parsers or rules
+    cfg_no_inherit = tmp_path / "standalone.yaml"
+    cfg_no_inherit.write_text(
+        "inherit: false\n"
+        "parsers:\n"
+        "  markdown:\n"
+        "    extensions: [.md]\n"
+        "    rules: [house.yaml]\n",
+        encoding="utf-8",
+    )
+    cfg2, _ = load_config(explicit_config=cfg_no_inherit)
+    assert cfg2.inherit is False
+    assert set(cfg2.parsers.keys()) == {"markdown"}
+    assert cfg2.parsers["markdown"].rules == ["house.yaml"]
+
+    engine_standalone = OccamEngine(config_path=cfg_no_inherit, nlp=blank_nlp)
+    standalone_ids = {r.spec.id for r in engine_standalone.rules_for_parser("markdown")}
+    assert standalone_ids == {"house.no-synergy"}
+

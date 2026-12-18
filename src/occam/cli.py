@@ -323,8 +323,8 @@ def _print_rule_examples_block(r: Any, indent: str) -> None:
 
 def cmd_rules(args: argparse.Namespace) -> int:
     from fnmatch import fnmatch
-    from occam.config import load_config, resolve_rule_path
-    from occam.engine import load_rule_file, load_rules, spec_matches_parser
+    from occam.config import is_rule_disabled, load_config, resolve_rule_path
+    from occam.engine import RuleSpec, load_rule_file, load_rules, spec_matches_parser
     from occam.synth import translate_rule_to_definition
 
     expand = bool(getattr(args, "expand", False))
@@ -377,20 +377,31 @@ def cmd_rules(args: argparse.Namespace) -> int:
     total = 0
     for parser_kind, pconf in config.parsers.items():
         seen: set[str] = set()
-        disabled = set(config.disable) | set(pconf.disable)
+        disabled = [*config.disable, *pconf.disable]
         matched_in_parser = []
         for raw_r in pconf.rules:
             rpath = resolve_rule_path(raw_r, config_file)
             for r in load_rule_file(rpath):
                 if (
                     r.id in seen
-                    or r.id in disabled
+                    or is_rule_disabled(r.id, disabled)
                     or not spec_matches_parser(r, parser_kind)
                     or not _matches(r.id)
                 ):
                     continue
                 seen.add(r.id)
                 matched_in_parser.append(r)
+        for raw_inline in config.rules:
+            r = RuleSpec.model_validate(raw_inline)
+            if (
+                r.id in seen
+                or is_rule_disabled(r.id, disabled)
+                or not spec_matches_parser(r, parser_kind)
+                or not _matches(r.id)
+            ):
+                continue
+            seen.add(r.id)
+            matched_in_parser.append(r)
 
         if not matched_in_parser and selectors:
             continue
@@ -421,8 +432,8 @@ def _resolve_specs_without_spacy(
     config_file_arg: str | None,
 ) -> list[Any]:
     from fnmatch import fnmatch
-    from occam.config import load_config, resolve_rule_path
-    from occam.engine import load_rule_file, load_rules
+    from occam.config import is_rule_disabled, load_config, resolve_rule_path
+    from occam.engine import RuleSpec, load_rule_file, load_rules
 
     if rule_files:
         specs = load_rules([Path(p) for p in rule_files])
@@ -432,14 +443,20 @@ def _resolve_specs_without_spacy(
         specs = []
         seen: set[str] = set()
         for pconf in config.parsers.values():
-            disabled = set(config.disable) | set(pconf.disable)
+            disabled = [*config.disable, *pconf.disable]
             for raw_r in pconf.rules:
                 rpath = resolve_rule_path(raw_r, cfg_file)
                 for r in load_rule_file(rpath):
-                    if r.id in seen or r.id in disabled:
+                    if r.id in seen or is_rule_disabled(r.id, disabled):
                         continue
                     seen.add(r.id)
                     specs.append(r)
+            for raw_inline in config.rules:
+                r = RuleSpec.model_validate(raw_inline)
+                if r.id in seen or is_rule_disabled(r.id, disabled):
+                    continue
+                seen.add(r.id)
+                specs.append(r)
 
     if not selectors:
         return specs

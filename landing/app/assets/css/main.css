@@ -324,7 +324,7 @@ body {
   height: 100%;
   background: var(--accent);
   transform-origin: left center;
-  animation: stage-countdown 6500ms linear forwards;
+  animation: stage-countdown 8500ms linear forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -509,6 +509,111 @@ body {
   white-space: pre-wrap;
   overflow-wrap: break-word;
   overflow-x: auto;
+}
+
+.slab-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 26px;
+  border-top: 2px solid var(--ink);
+  background: var(--paper);
+}
+
+.slab-footer-note {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.slab-footer-cta {
+  display: inline-flex;
+  align-items: center;
+  padding: 9px 16px;
+  background: var(--accent);
+  color: var(--paper);
+  text-decoration: none;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.slab-footer-cta:hover {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.cust-pane {
+  border: 2px solid var(--ink);
+  background: #ecebe4;
+}
+
+.cust-pane-yaml {
+  background: var(--paper);
+}
+
+.cust-pre {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.75;
+  color: var(--ink);
+  white-space: pre;
+  overflow-x: auto;
+}
+
+.cust-file-hit {
+  display: inline-block;
+  padding: 0 7px;
+  background: var(--accent);
+  color: var(--paper);
+  font-weight: 700;
+}
+
+.cust-file-sub {
+  display: inline-block;
+  padding: 0 7px;
+  background: var(--ink);
+  color: var(--paper);
+  font-weight: 700;
+}
+
+.cust-right-stack {
+  display: grid;
+  gap: 16px;
+}
+
+.yaml-key {
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.yaml-val {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.yaml-comment {
+  color: var(--muted);
+}
+
+.ui-cmd-slab {
+  margin-bottom: 18px;
+}
+
+.ui-shot-wrap {
+  background: #0d0d0f;
+  line-height: 0;
+}
+
+.ui-shot {
+  display: block;
+  width: 100%;
+  height: auto;
 }
 
 .cli-loc {

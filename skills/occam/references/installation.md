@@ -1,7 +1,5 @@
 # Installing Occam
 
-Read this file only after confirming `occam` is missing from `PATH` (`command not found`).
-
 ## 1. Install with `uv` (recommended)
 
 ```bash

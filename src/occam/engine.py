@@ -13,7 +13,14 @@ import spacy
 from spacy.matcher import DependencyMatcher
 import yaml
 
-from occam.config import OccamConfig, ParserKind, load_config, occam_root_dir, resolve_rule_path
+from occam.config import (
+    OccamConfig,
+    ParserKind,
+    is_rule_disabled,
+    load_config,
+    occam_root_dir,
+    resolve_rule_path,
+)
 from occam.dsl import compile_tree_dsl
 from occam.extract import TextSlot, extract_with_parser
 from occam.metrics import compute_span_metrics, eval_metric_expr
@@ -340,20 +347,30 @@ class OccamEngine:
         if pconf is None:
             return []
 
-        disabled = set(self.config.disable) | set(pconf.disable)
+        disabled = [*self.config.disable, *pconf.disable]
         active: list[CompiledRule] = []
         seen: set[str] = set()
         for raw_path in pconf.rules:
             rpath = resolve_rule_path(raw_path, self.config_file)
             for crule in self._compile_file(rpath):
                 if (
-                    crule.spec.id in disabled
+                    is_rule_disabled(crule.spec.id, disabled)
                     or crule.spec.id in seen
                     or not spec_matches_parser(crule.spec, parser_kind)
                 ):
                     continue
                 active.append(crule)
                 seen.add(crule.spec.id)
+        for raw_inline in self.config.rules:
+            spec = RuleSpec.model_validate(raw_inline)
+            if (
+                is_rule_disabled(spec.id, disabled)
+                or spec.id in seen
+                or not spec_matches_parser(spec, parser_kind)
+            ):
+                continue
+            active.append(CompiledRule(spec, self.nlp.vocab))
+            seen.add(spec.id)
         return active
 
     def check_slots(

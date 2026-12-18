@@ -48,15 +48,18 @@ const SCENARIOS: Scenario[] = [
   },
 ]
 
-const CYCLE_MS = 6500
+const CYCLE_MS = 8500
 const UV_CMD = 'uv tool install occam-lint'
 const SKILL_CMD = 'npx skills add mvelinsky/occam'
+const UI_CMD = 'occam ui'
+const UI_SHOT_URL = `${(useRuntimeConfig().app.baseURL || '/').replace(/\/+$/, '')}/occam-ui.png`
 
 const scenarioIndex = ref(0)
 const cycleKey = ref(0)
 const jolting = ref(false)
 const copiedUv = ref(false)
 const copiedSkill = ref(false)
+const copiedUi = ref(false)
 const atlasRef = ref<InstanceType<typeof PatternAtlas>>()
 
 function inspectRule(ruleId: string) {
@@ -67,6 +70,7 @@ let autoTimer: ReturnType<typeof setInterval> | undefined
 let joltTimer: ReturnType<typeof setTimeout> | undefined
 let uvTimer: ReturnType<typeof setTimeout> | undefined
 let skillTimer: ReturnType<typeof setTimeout> | undefined
+let uiTimer: ReturnType<typeof setTimeout> | undefined
 
 function triggerAdvance() {
   scenarioIndex.value = (scenarioIndex.value + 1) % SCENARIOS.length
@@ -88,7 +92,7 @@ function handleStageClick() {
   restartAutoTimer()
 }
 
-async function copyText(cmd: string, which: 'uv' | 'skill') {
+async function copyText(cmd: string, which: 'uv' | 'skill' | 'ui') {
   try {
     await navigator.clipboard.writeText(cmd)
   } catch {
@@ -100,11 +104,17 @@ async function copyText(cmd: string, which: 'uv' | 'skill') {
     uvTimer = setTimeout(() => {
       copiedUv.value = false
     }, 1200)
-  } else {
+  } else if (which === 'skill') {
     copiedSkill.value = true
     if (skillTimer) clearTimeout(skillTimer)
     skillTimer = setTimeout(() => {
       copiedSkill.value = false
+    }, 1200)
+  } else {
+    copiedUi.value = true
+    if (uiTimer) clearTimeout(uiTimer)
+    uiTimer = setTimeout(() => {
+      copiedUi.value = false
     }, 1200)
   }
 }
@@ -118,6 +128,7 @@ onBeforeUnmount(() => {
   if (joltTimer) clearTimeout(joltTimer)
   if (uvTimer) clearTimeout(uvTimer)
   if (skillTimer) clearTimeout(skillTimer)
+  if (uiTimer) clearTimeout(uiTimer)
 })
 </script>
 
@@ -455,6 +466,107 @@ onBeforeUnmount(() => {
             Exit code 1 blocks CI and forces agents to rewrite (<code>--strict</code> fails on warnings).
           </p>
         </article>
+      </div>
+    </section>
+
+    <!-- 05 / CUSTOMISATION — Repo Tree -> occam.yaml -->
+    <section class="slab-section">
+      <div class="sec-head">
+        <div class="sec-eyebrow">
+          <span class="sec-num">05</span>
+          <span class="sec-label">Customisation</span>
+        </div>
+        <span class="sec-meta">occam.yaml · inherit · disable · custom rules</span>
+      </div>
+
+      <div class="ba-grid">
+        <article class="ba-col cust-pane">
+          <div class="ba-chrome">
+            <span>your-repo/</span>
+            <span class="cli-dim">auto-discovered</span>
+          </div>
+
+          <pre class="cust-pre"><span class="cli-dim">your-repo/</span>
+├── docs/
+│   └── guide.md
+├── src/
+│   └── Dashboard.tsx
+├── <span class="cust-file-hit">occam.yaml</span>
+└── README.md</pre>
+        </article>
+
+        <div class="ba-arrow" aria-hidden="true">
+          <svg viewBox="0 0 52 32" width="52" height="32">
+            <line x1="2" y1="16" x2="46" y2="16" stroke="currentColor" stroke-width="3.5" stroke-linecap="square" />
+            <polyline
+              points="34,4 48,16 34,28"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="3.5"
+              stroke-linecap="square"
+              stroke-linejoin="miter"
+            />
+          </svg>
+        </div>
+
+        <article class="ba-col cust-pane cust-pane-yaml">
+          <div class="ba-chrome">
+            <span>occam.yaml</span>
+            <span class="ba-chrome-good">inherit: true (default)</span>
+          </div>
+
+          <pre class="cust-pre"><span class="yaml-key">inherit</span>: <span class="yaml-val">true</span>          <span class="yaml-comment"># set false to drop all built-in rules</span>
+
+<span class="yaml-key">disable</span>:
+  - <span class="yaml-val">prose.craftsman-idiom</span>
+  - <span class="yaml-val">typst.*</span>            <span class="yaml-comment"># exact rule IDs or globs</span>
+
+<span class="yaml-key">rules</span>:
+  - <span class="yaml-key">id</span>: <span class="yaml-val">house.no-synergy</span>
+    <span class="yaml-key">severity</span>: <span class="yaml-val">error</span>
+    <span class="yaml-key">scope</span>: [<span class="yaml-val">prose.body</span>, <span class="yaml-val">prose.heading</span>]
+    <span class="yaml-key">any</span>:
+      - <span class="yaml-key">tree</span>: <span class="yaml-val">"@synergy"</span>
+      - <span class="yaml-key">tree</span>: <span class="yaml-val">"@leverage"</span>
+    <span class="yaml-key">message</span>: <span class="yaml-val">"Drop corporate buzzwords."</span>
+    <span class="yaml-key">fix</span>: <span class="yaml-val">"Name the concrete mechanism."</span></pre>
+        </article>
+      </div>
+    </section>
+
+    <!-- 06 / LOCAL UI — Screenshot + Playground CTA -->
+    <section class="slab-section">
+      <div class="sec-head">
+        <div class="sec-eyebrow">
+          <span class="sec-num">06</span>
+          <span class="sec-label">Local UI</span>
+        </div>
+        <span class="sec-meta">localhost:4747 · live editor + syntax-tree debugger</span>
+      </div>
+
+      <div class="terminal-slab ui-cmd-slab">
+        <div class="slab-install">
+          <pre class="cli-cmd"><span class="prompt">$</span>{{ UI_CMD }}</pre>
+          <button class="btn-block" type="button" @click="copyText(UI_CMD, 'ui')">
+            {{ copiedUi ? 'COPIED' : 'COPY' }}
+          </button>
+        </div>
+      </div>
+
+      <div class="terminal-slab">
+        <div class="ui-shot-wrap">
+          <img
+            :src="UI_SHOT_URL"
+            alt="Occam local UI showing live Markdown linting, finding inspector, DSL predicate breakdown, and spaCy dependency tree"
+            class="ui-shot"
+            loading="lazy"
+          />
+        </div>
+
+        <div class="slab-footer">
+          <span class="slab-footer-note" data-occam="hint">Browser WASM preview (zero install, 100% local)</span>
+          <NuxtLink to="/playground" class="slab-footer-cta" data-occam="button">Open Playground →</NuxtLink>
+        </div>
       </div>
     </section>
 
