@@ -1,6 +1,6 @@
 [project]
 name = "occam-lint"
-version = "0.1.0"
+version = "0.1.1"
 description = "Syntax-tree linter for prose, Typst papers, and UI microcopy. Shave off needless words."
 readme = "README.md"
 license = "MIT"

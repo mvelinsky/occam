@@ -27,7 +27,7 @@ def test_wasm_manifest_and_wheels_exist() -> None:
 
 
 def test_wasm_occam_wheel_synced_with_repo_rules_and_sources() -> None:
-    occam_wheel = WASM_DIR / "occam_lint-0.1.0-py3-none-any.whl"
+    occam_wheel = WASM_DIR / "occam_lint-0.1.1-py3-none-any.whl"
     assert occam_wheel.is_file()
 
     with zipfile.ZipFile(occam_wheel) as zf:

@@ -64,7 +64,7 @@ PYODIDE_PACKAGES = [
 
 PURE_DEPS_WHEEL = "spacy_pure_deps-1.0.0-py3-none-any.whl"
 MODEL_WHEEL = "en_core_web_sm-3.8.0-py3-none-any.whl"
-OCCAM_WHEEL = "occam_lint-0.1.0-py3-none-any.whl"
+OCCAM_WHEEL = "occam_lint-0.1.1-py3-none-any.whl"
 
 
 def download_wasm_wheels() -> None:
@@ -193,14 +193,14 @@ def build_slim_occam_wheel() -> None:
             zf.write(yaml_file, f"occam/_bundled/rules/{yaml_file.name}")
 
         zf.writestr(
-            "occam_lint-0.1.0.dist-info/METADATA",
-            "Metadata-Version: 2.1\nName: occam-lint\nVersion: 0.1.0\n",
+            "occam_lint-0.1.1.dist-info/METADATA",
+            "Metadata-Version: 2.1\nName: occam-lint\nVersion: 0.1.1\n",
         )
         zf.writestr(
-            "occam_lint-0.1.0.dist-info/WHEEL",
+            "occam_lint-0.1.1.dist-info/WHEEL",
             "Wheel-Version: 1.0\nGenerator: occam-wasm\nRoot-Is-Purelib: true\nTag: py3-none-any\n",
         )
-        zf.writestr("occam_lint-0.1.0.dist-info/RECORD", "")
+        zf.writestr("occam_lint-0.1.1.dist-info/RECORD", "")
 
     print(f"  built {OCCAM_WHEEL} ({dest.stat().st_size // 1024} KB)")
 
