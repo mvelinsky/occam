@@ -25,6 +25,16 @@ jobs:
         id: pages
         uses: actions/configure-pages@v5
 
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Bake rules catalog and WASM bundle from YAML
+        run: |
+          uv run python scripts/build_patterns_catalog.py
+          uv run python scripts/build_wasm_bundle.py
+
       - name: Setup Node
         uses: actions/setup-node@v4
         with:

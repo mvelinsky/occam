@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import type PatternAtlas from '~/components/PatternAtlas.vue'
+import { SYNTAX_PATTERNS } from '~/utils/patterns-catalog'
 
 interface Scenario {
   occam: string
@@ -334,6 +335,10 @@ onBeforeUnmount(() => {
         <span class="sec-meta">Cursor · Claude Code · Codex</span>
       </div>
 
+      <p class="sec-lead" data-occam="prose.body">
+        Install the skill for instant protection. Your agent runs Occam and blocks Claudish on sight.
+      </p>
+
       <div class="terminal-slab">
         <div class="slab-install">
           <pre class="cli-cmd"><span class="prompt">$</span>{{ SKILL_CMD }}</pre>
@@ -573,8 +578,8 @@ onBeforeUnmount(() => {
     <!-- KPI NUMBERS -->
     <footer class="kpi-strip">
       <div class="kpi-cell">
-        <strong class="kpi-num">35</strong>
-        <span class="kpi-label" data-occam="kpi">35 syntax rules</span>
+        <strong class="kpi-num">{{ SYNTAX_PATTERNS.length }}</strong>
+        <span class="kpi-label" data-occam="kpi">{{ SYNTAX_PATTERNS.length }} syntax rules</span>
       </div>
       <div class="kpi-cell">
         <strong class="kpi-num">55 ms</strong>

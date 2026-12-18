@@ -1,4 +1,5 @@
 // Auto-generated from OccamEngine + rules/*.yaml + rules/examples.yaml
+// Run `python scripts/build_patterns_catalog.py` to regenerate.
 import type { Token } from './occam-types'
 
 export interface PatternCondition {
@@ -1079,12 +1080,7 @@ export const SYNTAX_PATTERNS: SyntaxPattern[] = [
         "aliases": []
       }
     ],
-    "matchedTokens": [
-      1,
-      2,
-      6,
-      7
-    ],
+    "matchedTokens": [],
     "conditions": [
       {
         "kind": "metric",
@@ -1406,14 +1402,7 @@ export const SYNTAX_PATTERNS: SyntaxPattern[] = [
         "aliases": []
       }
     ],
-    "matchedTokens": [
-      3,
-      7,
-      11,
-      19,
-      22,
-      25
-    ],
+    "matchedTokens": [],
     "conditions": [
       {
         "kind": "metric",
@@ -1887,13 +1876,7 @@ export const SYNTAX_PATTERNS: SyntaxPattern[] = [
         "aliases": []
       }
     ],
-    "matchedTokens": [
-      11,
-      15,
-      25,
-      31,
-      36
-    ],
+    "matchedTokens": [],
     "conditions": [
       {
         "kind": "metric",
@@ -2838,14 +2821,7 @@ export const SYNTAX_PATTERNS: SyntaxPattern[] = [
         "aliases": []
       }
     ],
-    "matchedTokens": [
-      1,
-      2,
-      8,
-      10,
-      13,
-      14
-    ],
+    "matchedTokens": [],
     "conditions": [
       {
         "kind": "metric",
@@ -3926,8 +3902,7 @@ export const SYNTAX_PATTERNS: SyntaxPattern[] = [
       0,
       2,
       3,
-      4,
-      5
+      4
     ],
     "conditions": [
       {
@@ -4800,9 +4775,7 @@ export const SYNTAX_PATTERNS: SyntaxPattern[] = [
       18,
       19,
       20,
-      21,
-      22,
-      23
+      22
     ],
     "conditions": [
       {
@@ -5300,8 +5273,7 @@ export const SYNTAX_PATTERNS: SyntaxPattern[] = [
       }
     ],
     "matchedTokens": [
-      4,
-      5
+      4
     ],
     "conditions": [
       {
@@ -5361,6 +5333,1090 @@ export const SYNTAX_PATTERNS: SyntaxPattern[] = [
       {
         "kind": "tree",
         "expr": "[IS_SENT_START=true & LOWER IN (always,never,period,ever)] . '.'"
+      }
+    ]
+  },
+  {
+    "id": "ui.no-verbs-in-kpi",
+    "pack": "ui",
+    "severity": "error",
+    "scope": [
+      "ui.kpi",
+      "ui.stat",
+      "ui.badge"
+    ],
+    "message": "KPI microcopy wants '[number] [noun]', never verbs or prepositional actor tails ('rejected by the endpoint', 'served from cache').",
+    "fix": "Use pure nouns: '0 failures', '0% rejections', '0% cache hits'.",
+    "bad": "0 requests rejected by the endpoint",
+    "good": "0 rejections",
+    "matchedText": "rejected by",
+    "tokens": [
+      {
+        "i": 0,
+        "text": "0",
+        "ws": " ",
+        "lemma": "0",
+        "pos": "NUM",
+        "tag": "CD",
+        "dep": "nummod",
+        "head": 1,
+        "aliases": []
+      },
+      {
+        "i": 1,
+        "text": "requests",
+        "ws": " ",
+        "lemma": "request",
+        "pos": "NOUN",
+        "tag": "NNS",
+        "dep": "ROOT",
+        "head": 1,
+        "aliases": []
+      },
+      {
+        "i": 2,
+        "text": "rejected",
+        "ws": " ",
+        "lemma": "reject",
+        "pos": "VERB",
+        "tag": "VBN",
+        "dep": "acl",
+        "head": 1,
+        "aliases": []
+      },
+      {
+        "i": 3,
+        "text": "by",
+        "ws": " ",
+        "lemma": "by",
+        "pos": "ADP",
+        "tag": "IN",
+        "dep": "agent",
+        "head": 2,
+        "aliases": []
+      },
+      {
+        "i": 4,
+        "text": "the",
+        "ws": " ",
+        "lemma": "the",
+        "pos": "DET",
+        "tag": "DT",
+        "dep": "det",
+        "head": 5,
+        "aliases": []
+      },
+      {
+        "i": 5,
+        "text": "endpoint",
+        "ws": "",
+        "lemma": "endpoint",
+        "pos": "NOUN",
+        "tag": "NN",
+        "dep": "pobj",
+        "head": 3,
+        "aliases": []
+      }
+    ],
+    "matchedTokens": [
+      2,
+      3
+    ],
+    "conditions": [
+      {
+        "kind": "tree",
+        "expr": "participle > preposition"
+      }
+    ]
+  },
+  {
+    "id": "ui.digits-not-prose-quantifiers",
+    "pack": "ui",
+    "severity": "error",
+    "scope": [
+      "ui.kpi",
+      "ui.stat"
+    ],
+    "message": "Spell metrics with digits ('0', '100%'), not literary prose words ('None failed', 'Every call priced').",
+    "fix": "Use '0 failures' — or delete if stating table-stakes behavior.",
+    "bad": "None of the API calls failed during the test run",
+    "good": "0 API call failures",
+    "matchedText": "None",
+    "tokens": [
+      {
+        "i": 0,
+        "text": "None",
+        "ws": " ",
+        "lemma": "none",
+        "pos": "NOUN",
+        "tag": "NN",
+        "dep": "nsubj",
+        "head": 5,
+        "aliases": []
+      },
+      {
+        "i": 1,
+        "text": "of",
+        "ws": " ",
+        "lemma": "of",
+        "pos": "ADP",
+        "tag": "IN",
+        "dep": "prep",
+        "head": 0,
+        "aliases": []
+      },
+      {
+        "i": 2,
+        "text": "the",
+        "ws": " ",
+        "lemma": "the",
+        "pos": "DET",
+        "tag": "DT",
+        "dep": "det",
+        "head": 4,
+        "aliases": []
+      },
+      {
+        "i": 3,
+        "text": "API",
+        "ws": " ",
+        "lemma": "api",
+        "pos": "NOUN",
+        "tag": "NN",
+        "dep": "compound",
+        "head": 4,
+        "aliases": []
+      },
+      {
+        "i": 4,
+        "text": "calls",
+        "ws": " ",
+        "lemma": "call",
+        "pos": "NOUN",
+        "tag": "NNS",
+        "dep": "pobj",
+        "head": 1,
+        "aliases": []
+      },
+      {
+        "i": 5,
+        "text": "failed",
+        "ws": " ",
+        "lemma": "fail",
+        "pos": "VERB",
+        "tag": "VBD",
+        "dep": "ROOT",
+        "head": 5,
+        "aliases": []
+      },
+      {
+        "i": 6,
+        "text": "during",
+        "ws": " ",
+        "lemma": "during",
+        "pos": "ADP",
+        "tag": "IN",
+        "dep": "prep",
+        "head": 5,
+        "aliases": []
+      },
+      {
+        "i": 7,
+        "text": "the",
+        "ws": " ",
+        "lemma": "the",
+        "pos": "DET",
+        "tag": "DT",
+        "dep": "det",
+        "head": 9,
+        "aliases": []
+      },
+      {
+        "i": 8,
+        "text": "test",
+        "ws": " ",
+        "lemma": "test",
+        "pos": "NOUN",
+        "tag": "NN",
+        "dep": "compound",
+        "head": 9,
+        "aliases": []
+      },
+      {
+        "i": 9,
+        "text": "run",
+        "ws": "",
+        "lemma": "run",
+        "pos": "NOUN",
+        "tag": "NN",
+        "dep": "pobj",
+        "head": 6,
+        "aliases": []
+      }
+    ],
+    "matchedTokens": [
+      0
+    ],
+    "conditions": [
+      {
+        "kind": "tree",
+        "expr": "'none|every|all|no|zero'"
+      }
+    ]
+  },
+  {
+    "id": "ui.no-clauses-in-subtitle",
+    "pack": "ui",
+    "severity": "error",
+    "scope": [
+      "ui.subtitle",
+      "ui.caption",
+      "ui.description"
+    ],
+    "message": "UI subtitles must not contain finite verbs, relative clauses ('the day they started', 'the work it was made for'), or 3-part slogans.",
+    "fix": "Delete the subtitle prop, or fold 1–2 qualifier words into the title ('Runs by start day (UTC)').",
+    "bad": "The work it was made for, the results they produced when tested, and the users who found it useful",
+    "good": "Work-tested results",
+    "matchedText": "made",
+    "tokens": [
+      {
+        "i": 0,
+        "text": "The",
+        "ws": " ",
+        "lemma": "the",
+        "pos": "DET",
+        "tag": "DT",
+        "dep": "det",
+        "head": 1,
+        "aliases": []
+      },
+      {
+        "i": 1,
+        "text": "work",
+        "ws": " ",
+        "lemma": "work",
+        "pos": "NOUN",
+        "tag": "NN",
+        "dep": "ROOT",
+        "head": 1,
+        "aliases": []
+      },
+      {
+        "i": 2,
+        "text": "it",
+        "ws": " ",
+        "lemma": "it",
+        "pos": "PRON",
+        "tag": "PRP",
+        "dep": "nsubjpass",
+        "head": 4,
+        "aliases": []
+      },
+      {
+        "i": 3,
+        "text": "was",
+        "ws": " ",
+        "lemma": "be",
+        "pos": "AUX",
+        "tag": "VBD",
+        "dep": "auxpass",
+        "head": 4,
+        "aliases": []
+      },
+      {
+        "i": 4,
+        "text": "made",
+        "ws": " ",
+        "lemma": "make",
+        "pos": "VERB",
+        "tag": "VBN",
+        "dep": "relcl",
+        "head": 1,
+        "aliases": []
+      },
+      {
+        "i": 5,
+        "text": "for",
+        "ws": "",
+        "lemma": "for",
+        "pos": "ADP",
+        "tag": "IN",
+        "dep": "prep",
+        "head": 4,
+        "aliases": []
+      },
+      {
+        "i": 6,
+        "text": ",",
+        "ws": " ",
+        "lemma": ",",
+        "pos": "PUNCT",
+        "tag": ",",
+        "dep": "punct",
+        "head": 1,
+        "aliases": []
+      },
+      {
+        "i": 7,
+        "text": "the",
+        "ws": " ",
+        "lemma": "the",
+        "pos": "DET",
+        "tag": "DT",
+        "dep": "det",
+        "head": 8,
+        "aliases": []
+      },
+      {
+        "i": 8,
+        "text": "results",
+        "ws": " ",
+        "lemma": "result",
+        "pos": "NOUN",
+        "tag": "NNS",
+        "dep": "appos",
+        "head": 1,
+        "aliases": []
+      },
+      {
+        "i": 9,
+        "text": "they",
+        "ws": " ",
+        "lemma": "they",
+        "pos": "PRON",
+        "tag": "PRP",
+        "dep": "nsubj",
+        "head": 10,
+        "aliases": []
+      },
+      {
+        "i": 10,
+        "text": "produced",
+        "ws": " ",
+        "lemma": "produce",
+        "pos": "VERB",
+        "tag": "VBD",
+        "dep": "relcl",
+        "head": 8,
+        "aliases": []
+      },
+      {
+        "i": 11,
+        "text": "when",
+        "ws": " ",
+        "lemma": "when",
+        "pos": "SCONJ",
+        "tag": "WRB",
+        "dep": "advmod",
+        "head": 12,
+        "aliases": []
+      },
+      {
+        "i": 12,
+        "text": "tested",
+        "ws": "",
+        "lemma": "test",
+        "pos": "VERB",
+        "tag": "VBN",
+        "dep": "advcl",
+        "head": 10,
+        "aliases": []
+      },
+      {
+        "i": 13,
+        "text": ",",
+        "ws": " ",
+        "lemma": ",",
+        "pos": "PUNCT",
+        "tag": ",",
+        "dep": "punct",
+        "head": 10,
+        "aliases": []
+      },
+      {
+        "i": 14,
+        "text": "and",
+        "ws": " ",
+        "lemma": "and",
+        "pos": "CCONJ",
+        "tag": "CC",
+        "dep": "cc",
+        "head": 8,
+        "aliases": []
+      },
+      {
+        "i": 15,
+        "text": "the",
+        "ws": " ",
+        "lemma": "the",
+        "pos": "DET",
+        "tag": "DT",
+        "dep": "det",
+        "head": 16,
+        "aliases": []
+      },
+      {
+        "i": 16,
+        "text": "users",
+        "ws": " ",
+        "lemma": "user",
+        "pos": "NOUN",
+        "tag": "NNS",
+        "dep": "conj",
+        "head": 8,
+        "aliases": []
+      },
+      {
+        "i": 17,
+        "text": "who",
+        "ws": " ",
+        "lemma": "who",
+        "pos": "PRON",
+        "tag": "WP",
+        "dep": "nsubj",
+        "head": 18,
+        "aliases": []
+      },
+      {
+        "i": 18,
+        "text": "found",
+        "ws": " ",
+        "lemma": "find",
+        "pos": "VERB",
+        "tag": "VBD",
+        "dep": "relcl",
+        "head": 16,
+        "aliases": []
+      },
+      {
+        "i": 19,
+        "text": "it",
+        "ws": " ",
+        "lemma": "it",
+        "pos": "PRON",
+        "tag": "PRP",
+        "dep": "dobj",
+        "head": 18,
+        "aliases": []
+      },
+      {
+        "i": 20,
+        "text": "useful",
+        "ws": "",
+        "lemma": "useful",
+        "pos": "ADJ",
+        "tag": "JJ",
+        "dep": "amod",
+        "head": 1,
+        "aliases": []
+      }
+    ],
+    "matchedTokens": [
+      3,
+      4
+    ],
+    "conditions": [
+      {
+        "kind": "tree",
+        "expr": "relative_clause"
+      },
+      {
+        "kind": "tree",
+        "expr": "finite_verb"
+      }
+    ]
+  },
+  {
+    "id": "ui.subtitle-echoes-title",
+    "pack": "ui",
+    "severity": "warning",
+    "scope": [
+      "ui.subtitle",
+      "ui.caption",
+      "ui.description"
+    ],
+    "message": "Subtitle repeats words already in its paired title — classic empty prop-filling.",
+    "fix": "Delete the subtitle or move the single new detail (e.g. 'UTC') into the title.",
+    "bad": "Error rate analysis for API failures during peak hours.",
+    "good": "Peak hour failure patterns",
+    "matchedText": "Error rate analysis for API failures during peak hours.",
+    "pairedTitle": "Error Rate",
+    "tokens": [
+      {
+        "i": 0,
+        "text": "Error",
+        "ws": " ",
+        "lemma": "error",
+        "pos": "NOUN",
+        "tag": "NN",
+        "dep": "compound",
+        "head": 1,
+        "aliases": []
+      },
+      {
+        "i": 1,
+        "text": "rate",
+        "ws": " ",
+        "lemma": "rate",
+        "pos": "NOUN",
+        "tag": "NN",
+        "dep": "compound",
+        "head": 2,
+        "aliases": []
+      },
+      {
+        "i": 2,
+        "text": "analysis",
+        "ws": " ",
+        "lemma": "analysis",
+        "pos": "NOUN",
+        "tag": "NN",
+        "dep": "ROOT",
+        "head": 2,
+        "aliases": []
+      },
+      {
+        "i": 3,
+        "text": "for",
+        "ws": " ",
+        "lemma": "for",
+        "pos": "ADP",
+        "tag": "IN",
+        "dep": "prep",
+        "head": 2,
+        "aliases": []
+      },
+      {
+        "i": 4,
+        "text": "API",
+        "ws": " ",
+        "lemma": "api",
+        "pos": "NOUN",
+        "tag": "NN",
+        "dep": "compound",
+        "head": 5,
+        "aliases": []
+      },
+      {
+        "i": 5,
+        "text": "failures",
+        "ws": " ",
+        "lemma": "failure",
+        "pos": "NOUN",
+        "tag": "NNS",
+        "dep": "pobj",
+        "head": 3,
+        "aliases": []
+      },
+      {
+        "i": 6,
+        "text": "during",
+        "ws": " ",
+        "lemma": "during",
+        "pos": "ADP",
+        "tag": "IN",
+        "dep": "prep",
+        "head": 2,
+        "aliases": []
+      },
+      {
+        "i": 7,
+        "text": "peak",
+        "ws": " ",
+        "lemma": "peak",
+        "pos": "NOUN",
+        "tag": "NN",
+        "dep": "compound",
+        "head": 8,
+        "aliases": []
+      },
+      {
+        "i": 8,
+        "text": "hours",
+        "ws": "",
+        "lemma": "hour",
+        "pos": "NOUN",
+        "tag": "NNS",
+        "dep": "pobj",
+        "head": 6,
+        "aliases": []
+      },
+      {
+        "i": 9,
+        "text": ".",
+        "ws": "",
+        "lemma": ".",
+        "pos": "PUNCT",
+        "tag": ".",
+        "dep": "punct",
+        "head": 2,
+        "aliases": []
+      }
+    ],
+    "matchedTokens": [],
+    "conditions": [
+      {
+        "kind": "metric",
+        "expr": "title_overlap >= 1",
+        "values": {
+          "title_overlap": 2
+        }
+      }
+    ]
+  },
+  {
+    "id": "ui.affordance-mansplain",
+    "pack": "ui",
+    "severity": "error",
+    "scope": [
+      "ui.*"
+    ],
+    "message": "UI is mansplaining how filters, clicks, or time windows work ('Filters apply to every figure below', 'Select one to filter the page by it').",
+    "fix": "Delete the explanation — the filter bar and active pills already show affordance.",
+    "bad": "Select the time window in order to filter the page by it",
+    "good": "Select a time window",
+    "matchedText": "Select … filter … page",
+    "tokens": [
+      {
+        "i": 0,
+        "text": "Select",
+        "ws": " ",
+        "lemma": "select",
+        "pos": "VERB",
+        "tag": "VB",
+        "dep": "ROOT",
+        "head": 0,
+        "aliases": []
+      },
+      {
+        "i": 1,
+        "text": "the",
+        "ws": " ",
+        "lemma": "the",
+        "pos": "DET",
+        "tag": "DT",
+        "dep": "det",
+        "head": 3,
+        "aliases": []
+      },
+      {
+        "i": 2,
+        "text": "time",
+        "ws": " ",
+        "lemma": "time",
+        "pos": "NOUN",
+        "tag": "NN",
+        "dep": "compound",
+        "head": 3,
+        "aliases": []
+      },
+      {
+        "i": 3,
+        "text": "window",
+        "ws": " ",
+        "lemma": "window",
+        "pos": "NOUN",
+        "tag": "NN",
+        "dep": "dobj",
+        "head": 0,
+        "aliases": []
+      },
+      {
+        "i": 4,
+        "text": "in",
+        "ws": " ",
+        "lemma": "in",
+        "pos": "ADP",
+        "tag": "IN",
+        "dep": "prep",
+        "head": 0,
+        "aliases": []
+      },
+      {
+        "i": 5,
+        "text": "order",
+        "ws": " ",
+        "lemma": "order",
+        "pos": "NOUN",
+        "tag": "NN",
+        "dep": "pobj",
+        "head": 4,
+        "aliases": []
+      },
+      {
+        "i": 6,
+        "text": "to",
+        "ws": " ",
+        "lemma": "to",
+        "pos": "PART",
+        "tag": "TO",
+        "dep": "aux",
+        "head": 7,
+        "aliases": []
+      },
+      {
+        "i": 7,
+        "text": "filter",
+        "ws": " ",
+        "lemma": "filter",
+        "pos": "VERB",
+        "tag": "VB",
+        "dep": "acl",
+        "head": 5,
+        "aliases": []
+      },
+      {
+        "i": 8,
+        "text": "the",
+        "ws": " ",
+        "lemma": "the",
+        "pos": "DET",
+        "tag": "DT",
+        "dep": "det",
+        "head": 9,
+        "aliases": []
+      },
+      {
+        "i": 9,
+        "text": "page",
+        "ws": " ",
+        "lemma": "page",
+        "pos": "NOUN",
+        "tag": "NN",
+        "dep": "dobj",
+        "head": 7,
+        "aliases": []
+      },
+      {
+        "i": 10,
+        "text": "by",
+        "ws": " ",
+        "lemma": "by",
+        "pos": "ADP",
+        "tag": "IN",
+        "dep": "prep",
+        "head": 7,
+        "aliases": []
+      },
+      {
+        "i": 11,
+        "text": "it",
+        "ws": "",
+        "lemma": "it",
+        "pos": "PRON",
+        "tag": "PRP",
+        "dep": "pobj",
+        "head": 10,
+        "aliases": []
+      }
+    ],
+    "matchedTokens": [
+      0,
+      7,
+      9,
+      10,
+      11
+    ],
+    "conditions": [
+      {
+        "kind": "tree",
+        "expr": "@select|click >> @filter >> 'page'"
+      },
+      {
+        "kind": "tree",
+        "expr": "'by' > 'it'"
+      }
+    ]
+  },
+  {
+    "id": "ui.every-sweep",
+    "pack": "ui",
+    "severity": "warning",
+    "scope": [
+      "ui.*"
+    ],
+    "message": "Dramatic 'Every ...' quantifier repeated 3+ times across the same UI view.",
+    "fix": "Strip sweeping 'Every' phrasing from dashboard chrome.",
+    "bad": "Every click updates every widget | Every scroll loads every new section",
+    "good": "Each click updates each widget | Each scroll loads each new section",
+    "matchedText": "Every",
+    "tokens": [
+      {
+        "i": 0,
+        "text": "Every",
+        "ws": " ",
+        "lemma": "every",
+        "pos": "DET",
+        "tag": "DT",
+        "dep": "det",
+        "head": 1,
+        "aliases": []
+      },
+      {
+        "i": 1,
+        "text": "click",
+        "ws": " ",
+        "lemma": "click",
+        "pos": "NOUN",
+        "tag": "NN",
+        "dep": "nsubj",
+        "head": 2,
+        "aliases": []
+      },
+      {
+        "i": 2,
+        "text": "updates",
+        "ws": " ",
+        "lemma": "update",
+        "pos": "VERB",
+        "tag": "VBZ",
+        "dep": "ROOT",
+        "head": 2,
+        "aliases": []
+      },
+      {
+        "i": 3,
+        "text": "every",
+        "ws": " ",
+        "lemma": "every",
+        "pos": "DET",
+        "tag": "DT",
+        "dep": "det",
+        "head": 4,
+        "aliases": []
+      },
+      {
+        "i": 4,
+        "text": "widget",
+        "ws": " ",
+        "lemma": "widget",
+        "pos": "NOUN",
+        "tag": "NN",
+        "dep": "dobj",
+        "head": 2,
+        "aliases": []
+      },
+      {
+        "i": 5,
+        "text": "|",
+        "ws": " ",
+        "lemma": "|",
+        "pos": "NOUN",
+        "tag": "NN",
+        "dep": "advmod",
+        "head": 8,
+        "aliases": []
+      },
+      {
+        "i": 6,
+        "text": "Every",
+        "ws": " ",
+        "lemma": "every",
+        "pos": "DET",
+        "tag": "DT",
+        "dep": "det",
+        "head": 7,
+        "aliases": []
+      },
+      {
+        "i": 7,
+        "text": "scroll",
+        "ws": " ",
+        "lemma": "scroll",
+        "pos": "NOUN",
+        "tag": "NN",
+        "dep": "nsubj",
+        "head": 8,
+        "aliases": []
+      },
+      {
+        "i": 8,
+        "text": "loads",
+        "ws": " ",
+        "lemma": "load",
+        "pos": "VERB",
+        "tag": "VBZ",
+        "dep": "ccomp",
+        "head": 2,
+        "aliases": []
+      },
+      {
+        "i": 9,
+        "text": "every",
+        "ws": " ",
+        "lemma": "every",
+        "pos": "DET",
+        "tag": "DT",
+        "dep": "det",
+        "head": 11,
+        "aliases": []
+      },
+      {
+        "i": 10,
+        "text": "new",
+        "ws": " ",
+        "lemma": "new",
+        "pos": "ADJ",
+        "tag": "JJ",
+        "dep": "amod",
+        "head": 11,
+        "aliases": []
+      },
+      {
+        "i": 11,
+        "text": "section",
+        "ws": "",
+        "lemma": "section",
+        "pos": "NOUN",
+        "tag": "NN",
+        "dep": "dobj",
+        "head": 8,
+        "aliases": []
+      }
+    ],
+    "matchedTokens": [
+      0
+    ],
+    "conditions": [
+      {
+        "kind": "tree",
+        "expr": "'every'"
+      }
+    ]
+  },
+  {
+    "id": "ui.clause-or-punchline-in-title",
+    "pack": "ui",
+    "severity": "error",
+    "scope": [
+      "ui.title",
+      "ui.heading"
+    ],
+    "message": "UI headings name one action or noun phrase, not a 'Find where X happens, and fix it' setup-and-payoff.",
+    "fix": "Collapse to the direct outcome ('Fix your struggling agents') or a noun phrase.",
+    "bad": "Find where your agents struggle, and fix it",
+    "good": "Fix your struggling agents",
+    "matchedText": "where",
+    "tokens": [
+      {
+        "i": 0,
+        "text": "Find",
+        "ws": " ",
+        "lemma": "find",
+        "pos": "VERB",
+        "tag": "VB",
+        "dep": "ROOT",
+        "head": 0,
+        "aliases": []
+      },
+      {
+        "i": 1,
+        "text": "where",
+        "ws": " ",
+        "lemma": "where",
+        "pos": "SCONJ",
+        "tag": "WRB",
+        "dep": "advmod",
+        "head": 4,
+        "aliases": []
+      },
+      {
+        "i": 2,
+        "text": "your",
+        "ws": " ",
+        "lemma": "your",
+        "pos": "PRON",
+        "tag": "PRP$",
+        "dep": "poss",
+        "head": 3,
+        "aliases": []
+      },
+      {
+        "i": 3,
+        "text": "agents",
+        "ws": " ",
+        "lemma": "agent",
+        "pos": "NOUN",
+        "tag": "NNS",
+        "dep": "nsubj",
+        "head": 4,
+        "aliases": []
+      },
+      {
+        "i": 4,
+        "text": "struggle",
+        "ws": "",
+        "lemma": "struggle",
+        "pos": "VERB",
+        "tag": "VBP",
+        "dep": "ccomp",
+        "head": 0,
+        "aliases": []
+      },
+      {
+        "i": 5,
+        "text": ",",
+        "ws": " ",
+        "lemma": ",",
+        "pos": "PUNCT",
+        "tag": ",",
+        "dep": "punct",
+        "head": 0,
+        "aliases": []
+      },
+      {
+        "i": 6,
+        "text": "and",
+        "ws": " ",
+        "lemma": "and",
+        "pos": "CCONJ",
+        "tag": "CC",
+        "dep": "cc",
+        "head": 0,
+        "aliases": []
+      },
+      {
+        "i": 7,
+        "text": "fix",
+        "ws": " ",
+        "lemma": "fix",
+        "pos": "VERB",
+        "tag": "VB",
+        "dep": "conj",
+        "head": 0,
+        "aliases": []
+      },
+      {
+        "i": 8,
+        "text": "it",
+        "ws": "",
+        "lemma": "it",
+        "pos": "PRON",
+        "tag": "PRP",
+        "dep": "dobj",
+        "head": 7,
+        "aliases": []
+      }
+    ],
+    "matchedTokens": [
+      1,
+      4,
+      5,
+      6,
+      7
+    ],
+    "conditions": [
+      {
+        "kind": "tree",
+        "expr": "wh_word"
+      },
+      {
+        "kind": "tree",
+        "expr": "subordinate_clause"
+      },
+      {
+        "kind": "tree",
+        "expr": "',' . 'and|or|then' . verb"
       }
     ]
   },
@@ -5882,1105 +6938,12 @@ export const SYNTAX_PATTERNS: SyntaxPattern[] = [
       }
     ],
     "matchedTokens": [
-      3,
       9
     ],
     "conditions": [
       {
         "kind": "tree",
         "expr": "subordinate_clause+finite_verb"
-      }
-    ]
-  },
-  {
-    "id": "ui.no-verbs-in-kpi",
-    "pack": "ui",
-    "severity": "error",
-    "scope": [
-      "ui.kpi",
-      "ui.stat",
-      "ui.badge"
-    ],
-    "message": "KPI microcopy wants '[number] [noun]', never verbs or prepositional actor tails ('rejected by the endpoint', 'served from cache').",
-    "fix": "Use pure nouns: '0 failures', '0% rejections', '0% cache hits'.",
-    "bad": "0 requests rejected by the endpoint",
-    "good": "0 rejections",
-    "matchedText": "rejected by",
-    "tokens": [
-      {
-        "i": 0,
-        "text": "0",
-        "ws": " ",
-        "lemma": "0",
-        "pos": "NUM",
-        "tag": "CD",
-        "dep": "nummod",
-        "head": 1,
-        "aliases": []
-      },
-      {
-        "i": 1,
-        "text": "requests",
-        "ws": " ",
-        "lemma": "request",
-        "pos": "NOUN",
-        "tag": "NNS",
-        "dep": "ROOT",
-        "head": 1,
-        "aliases": []
-      },
-      {
-        "i": 2,
-        "text": "rejected",
-        "ws": " ",
-        "lemma": "reject",
-        "pos": "VERB",
-        "tag": "VBN",
-        "dep": "acl",
-        "head": 1,
-        "aliases": []
-      },
-      {
-        "i": 3,
-        "text": "by",
-        "ws": " ",
-        "lemma": "by",
-        "pos": "ADP",
-        "tag": "IN",
-        "dep": "agent",
-        "head": 2,
-        "aliases": []
-      },
-      {
-        "i": 4,
-        "text": "the",
-        "ws": " ",
-        "lemma": "the",
-        "pos": "DET",
-        "tag": "DT",
-        "dep": "det",
-        "head": 5,
-        "aliases": []
-      },
-      {
-        "i": 5,
-        "text": "endpoint",
-        "ws": "",
-        "lemma": "endpoint",
-        "pos": "NOUN",
-        "tag": "NN",
-        "dep": "pobj",
-        "head": 3,
-        "aliases": []
-      }
-    ],
-    "matchedTokens": [
-      2,
-      3
-    ],
-    "conditions": [
-      {
-        "kind": "tree",
-        "expr": "participle > preposition"
-      }
-    ]
-  },
-  {
-    "id": "ui.digits-not-prose-quantifiers",
-    "pack": "ui",
-    "severity": "error",
-    "scope": [
-      "ui.kpi",
-      "ui.stat"
-    ],
-    "message": "Spell metrics with digits ('0', '100%'), not literary prose words ('None failed', 'Every call priced').",
-    "fix": "Use '0 failures' — or delete if stating table-stakes behavior.",
-    "bad": "None of the API calls failed during the test run",
-    "good": "0 API call failures",
-    "matchedText": "None",
-    "tokens": [
-      {
-        "i": 0,
-        "text": "None",
-        "ws": " ",
-        "lemma": "none",
-        "pos": "NOUN",
-        "tag": "NN",
-        "dep": "nsubj",
-        "head": 5,
-        "aliases": []
-      },
-      {
-        "i": 1,
-        "text": "of",
-        "ws": " ",
-        "lemma": "of",
-        "pos": "ADP",
-        "tag": "IN",
-        "dep": "prep",
-        "head": 0,
-        "aliases": []
-      },
-      {
-        "i": 2,
-        "text": "the",
-        "ws": " ",
-        "lemma": "the",
-        "pos": "DET",
-        "tag": "DT",
-        "dep": "det",
-        "head": 4,
-        "aliases": []
-      },
-      {
-        "i": 3,
-        "text": "API",
-        "ws": " ",
-        "lemma": "api",
-        "pos": "NOUN",
-        "tag": "NN",
-        "dep": "compound",
-        "head": 4,
-        "aliases": []
-      },
-      {
-        "i": 4,
-        "text": "calls",
-        "ws": " ",
-        "lemma": "call",
-        "pos": "NOUN",
-        "tag": "NNS",
-        "dep": "pobj",
-        "head": 1,
-        "aliases": []
-      },
-      {
-        "i": 5,
-        "text": "failed",
-        "ws": " ",
-        "lemma": "fail",
-        "pos": "VERB",
-        "tag": "VBD",
-        "dep": "ROOT",
-        "head": 5,
-        "aliases": []
-      },
-      {
-        "i": 6,
-        "text": "during",
-        "ws": " ",
-        "lemma": "during",
-        "pos": "ADP",
-        "tag": "IN",
-        "dep": "prep",
-        "head": 5,
-        "aliases": []
-      },
-      {
-        "i": 7,
-        "text": "the",
-        "ws": " ",
-        "lemma": "the",
-        "pos": "DET",
-        "tag": "DT",
-        "dep": "det",
-        "head": 9,
-        "aliases": []
-      },
-      {
-        "i": 8,
-        "text": "test",
-        "ws": " ",
-        "lemma": "test",
-        "pos": "NOUN",
-        "tag": "NN",
-        "dep": "compound",
-        "head": 9,
-        "aliases": []
-      },
-      {
-        "i": 9,
-        "text": "run",
-        "ws": "",
-        "lemma": "run",
-        "pos": "NOUN",
-        "tag": "NN",
-        "dep": "pobj",
-        "head": 6,
-        "aliases": []
-      }
-    ],
-    "matchedTokens": [
-      0,
-      5
-    ],
-    "conditions": [
-      {
-        "kind": "tree",
-        "expr": "'none|every|all|no|zero'"
-      }
-    ]
-  },
-  {
-    "id": "ui.no-clauses-in-subtitle",
-    "pack": "ui",
-    "severity": "error",
-    "scope": [
-      "ui.subtitle",
-      "ui.caption",
-      "ui.description"
-    ],
-    "message": "UI subtitles must not contain finite verbs, relative clauses ('the day they started', 'the work it was made for'), or 3-part slogans.",
-    "fix": "Delete the subtitle prop, or fold 1–2 qualifier words into the title ('Runs by start day (UTC)').",
-    "bad": "The work it was made for, the results they produced when tested, and the users who found it useful",
-    "good": "Work-tested results",
-    "matchedText": "made",
-    "tokens": [
-      {
-        "i": 0,
-        "text": "The",
-        "ws": " ",
-        "lemma": "the",
-        "pos": "DET",
-        "tag": "DT",
-        "dep": "det",
-        "head": 1,
-        "aliases": []
-      },
-      {
-        "i": 1,
-        "text": "work",
-        "ws": " ",
-        "lemma": "work",
-        "pos": "NOUN",
-        "tag": "NN",
-        "dep": "ROOT",
-        "head": 1,
-        "aliases": []
-      },
-      {
-        "i": 2,
-        "text": "it",
-        "ws": " ",
-        "lemma": "it",
-        "pos": "PRON",
-        "tag": "PRP",
-        "dep": "nsubjpass",
-        "head": 4,
-        "aliases": []
-      },
-      {
-        "i": 3,
-        "text": "was",
-        "ws": " ",
-        "lemma": "be",
-        "pos": "AUX",
-        "tag": "VBD",
-        "dep": "auxpass",
-        "head": 4,
-        "aliases": []
-      },
-      {
-        "i": 4,
-        "text": "made",
-        "ws": " ",
-        "lemma": "make",
-        "pos": "VERB",
-        "tag": "VBN",
-        "dep": "relcl",
-        "head": 1,
-        "aliases": []
-      },
-      {
-        "i": 5,
-        "text": "for",
-        "ws": "",
-        "lemma": "for",
-        "pos": "ADP",
-        "tag": "IN",
-        "dep": "prep",
-        "head": 4,
-        "aliases": []
-      },
-      {
-        "i": 6,
-        "text": ",",
-        "ws": " ",
-        "lemma": ",",
-        "pos": "PUNCT",
-        "tag": ",",
-        "dep": "punct",
-        "head": 1,
-        "aliases": []
-      },
-      {
-        "i": 7,
-        "text": "the",
-        "ws": " ",
-        "lemma": "the",
-        "pos": "DET",
-        "tag": "DT",
-        "dep": "det",
-        "head": 8,
-        "aliases": []
-      },
-      {
-        "i": 8,
-        "text": "results",
-        "ws": " ",
-        "lemma": "result",
-        "pos": "NOUN",
-        "tag": "NNS",
-        "dep": "appos",
-        "head": 1,
-        "aliases": []
-      },
-      {
-        "i": 9,
-        "text": "they",
-        "ws": " ",
-        "lemma": "they",
-        "pos": "PRON",
-        "tag": "PRP",
-        "dep": "nsubj",
-        "head": 10,
-        "aliases": []
-      },
-      {
-        "i": 10,
-        "text": "produced",
-        "ws": " ",
-        "lemma": "produce",
-        "pos": "VERB",
-        "tag": "VBD",
-        "dep": "relcl",
-        "head": 8,
-        "aliases": []
-      },
-      {
-        "i": 11,
-        "text": "when",
-        "ws": " ",
-        "lemma": "when",
-        "pos": "SCONJ",
-        "tag": "WRB",
-        "dep": "advmod",
-        "head": 12,
-        "aliases": []
-      },
-      {
-        "i": 12,
-        "text": "tested",
-        "ws": "",
-        "lemma": "test",
-        "pos": "VERB",
-        "tag": "VBN",
-        "dep": "advcl",
-        "head": 10,
-        "aliases": []
-      },
-      {
-        "i": 13,
-        "text": ",",
-        "ws": " ",
-        "lemma": ",",
-        "pos": "PUNCT",
-        "tag": ",",
-        "dep": "punct",
-        "head": 10,
-        "aliases": []
-      },
-      {
-        "i": 14,
-        "text": "and",
-        "ws": " ",
-        "lemma": "and",
-        "pos": "CCONJ",
-        "tag": "CC",
-        "dep": "cc",
-        "head": 8,
-        "aliases": []
-      },
-      {
-        "i": 15,
-        "text": "the",
-        "ws": " ",
-        "lemma": "the",
-        "pos": "DET",
-        "tag": "DT",
-        "dep": "det",
-        "head": 16,
-        "aliases": []
-      },
-      {
-        "i": 16,
-        "text": "users",
-        "ws": " ",
-        "lemma": "user",
-        "pos": "NOUN",
-        "tag": "NNS",
-        "dep": "conj",
-        "head": 8,
-        "aliases": []
-      },
-      {
-        "i": 17,
-        "text": "who",
-        "ws": " ",
-        "lemma": "who",
-        "pos": "PRON",
-        "tag": "WP",
-        "dep": "nsubj",
-        "head": 18,
-        "aliases": []
-      },
-      {
-        "i": 18,
-        "text": "found",
-        "ws": " ",
-        "lemma": "find",
-        "pos": "VERB",
-        "tag": "VBD",
-        "dep": "relcl",
-        "head": 16,
-        "aliases": []
-      },
-      {
-        "i": 19,
-        "text": "it",
-        "ws": " ",
-        "lemma": "it",
-        "pos": "PRON",
-        "tag": "PRP",
-        "dep": "dobj",
-        "head": 18,
-        "aliases": []
-      },
-      {
-        "i": 20,
-        "text": "useful",
-        "ws": "",
-        "lemma": "useful",
-        "pos": "ADJ",
-        "tag": "JJ",
-        "dep": "amod",
-        "head": 1,
-        "aliases": []
-      }
-    ],
-    "matchedTokens": [
-      3,
-      4
-    ],
-    "conditions": [
-      {
-        "kind": "tree",
-        "expr": "relative_clause"
-      },
-      {
-        "kind": "tree",
-        "expr": "finite_verb"
-      }
-    ]
-  },
-  {
-    "id": "ui.subtitle-echoes-title",
-    "pack": "ui",
-    "severity": "warning",
-    "scope": [
-      "ui.subtitle",
-      "ui.caption",
-      "ui.description"
-    ],
-    "message": "Subtitle repeats words already in its paired title — classic empty prop-filling.",
-    "fix": "Delete the subtitle or move the single new detail (e.g. 'UTC') into the title.",
-    "bad": "Error rate analysis for API failures during peak hours.",
-    "good": "Peak hour failure patterns",
-    "matchedText": "Error rate analysis for API failures during peak hours.",
-    "pairedTitle": "Error Rate",
-    "tokens": [
-      {
-        "i": 0,
-        "text": "Error",
-        "ws": " ",
-        "lemma": "error",
-        "pos": "NOUN",
-        "tag": "NN",
-        "dep": "compound",
-        "head": 1,
-        "aliases": []
-      },
-      {
-        "i": 1,
-        "text": "rate",
-        "ws": " ",
-        "lemma": "rate",
-        "pos": "NOUN",
-        "tag": "NN",
-        "dep": "compound",
-        "head": 2,
-        "aliases": []
-      },
-      {
-        "i": 2,
-        "text": "analysis",
-        "ws": " ",
-        "lemma": "analysis",
-        "pos": "NOUN",
-        "tag": "NN",
-        "dep": "ROOT",
-        "head": 2,
-        "aliases": []
-      },
-      {
-        "i": 3,
-        "text": "for",
-        "ws": " ",
-        "lemma": "for",
-        "pos": "ADP",
-        "tag": "IN",
-        "dep": "prep",
-        "head": 2,
-        "aliases": []
-      },
-      {
-        "i": 4,
-        "text": "API",
-        "ws": " ",
-        "lemma": "api",
-        "pos": "NOUN",
-        "tag": "NN",
-        "dep": "compound",
-        "head": 5,
-        "aliases": []
-      },
-      {
-        "i": 5,
-        "text": "failures",
-        "ws": " ",
-        "lemma": "failure",
-        "pos": "NOUN",
-        "tag": "NNS",
-        "dep": "pobj",
-        "head": 3,
-        "aliases": []
-      },
-      {
-        "i": 6,
-        "text": "during",
-        "ws": " ",
-        "lemma": "during",
-        "pos": "ADP",
-        "tag": "IN",
-        "dep": "prep",
-        "head": 2,
-        "aliases": []
-      },
-      {
-        "i": 7,
-        "text": "peak",
-        "ws": " ",
-        "lemma": "peak",
-        "pos": "NOUN",
-        "tag": "NN",
-        "dep": "compound",
-        "head": 8,
-        "aliases": []
-      },
-      {
-        "i": 8,
-        "text": "hours",
-        "ws": "",
-        "lemma": "hour",
-        "pos": "NOUN",
-        "tag": "NNS",
-        "dep": "pobj",
-        "head": 6,
-        "aliases": []
-      },
-      {
-        "i": 9,
-        "text": ".",
-        "ws": "",
-        "lemma": ".",
-        "pos": "PUNCT",
-        "tag": ".",
-        "dep": "punct",
-        "head": 2,
-        "aliases": []
-      }
-    ],
-    "matchedTokens": [
-      0,
-      1,
-      2
-    ],
-    "conditions": [
-      {
-        "kind": "metric",
-        "expr": "title_overlap >= 1",
-        "values": {
-          "title_overlap": 2
-        }
-      }
-    ]
-  },
-  {
-    "id": "ui.affordance-mansplain",
-    "pack": "ui",
-    "severity": "error",
-    "scope": [
-      "ui.*"
-    ],
-    "message": "UI is mansplaining how filters, clicks, or time windows work ('Filters apply to every figure below', 'Select one to filter the page by it').",
-    "fix": "Delete the explanation — the filter bar and active pills already show affordance.",
-    "bad": "Select the time window in order to filter the page by it",
-    "good": "Select a time window",
-    "matchedText": "Select … filter … page",
-    "tokens": [
-      {
-        "i": 0,
-        "text": "Select",
-        "ws": " ",
-        "lemma": "select",
-        "pos": "VERB",
-        "tag": "VB",
-        "dep": "ROOT",
-        "head": 0,
-        "aliases": []
-      },
-      {
-        "i": 1,
-        "text": "the",
-        "ws": " ",
-        "lemma": "the",
-        "pos": "DET",
-        "tag": "DT",
-        "dep": "det",
-        "head": 3,
-        "aliases": []
-      },
-      {
-        "i": 2,
-        "text": "time",
-        "ws": " ",
-        "lemma": "time",
-        "pos": "NOUN",
-        "tag": "NN",
-        "dep": "compound",
-        "head": 3,
-        "aliases": []
-      },
-      {
-        "i": 3,
-        "text": "window",
-        "ws": " ",
-        "lemma": "window",
-        "pos": "NOUN",
-        "tag": "NN",
-        "dep": "dobj",
-        "head": 0,
-        "aliases": []
-      },
-      {
-        "i": 4,
-        "text": "in",
-        "ws": " ",
-        "lemma": "in",
-        "pos": "ADP",
-        "tag": "IN",
-        "dep": "prep",
-        "head": 0,
-        "aliases": []
-      },
-      {
-        "i": 5,
-        "text": "order",
-        "ws": " ",
-        "lemma": "order",
-        "pos": "NOUN",
-        "tag": "NN",
-        "dep": "pobj",
-        "head": 4,
-        "aliases": []
-      },
-      {
-        "i": 6,
-        "text": "to",
-        "ws": " ",
-        "lemma": "to",
-        "pos": "PART",
-        "tag": "TO",
-        "dep": "aux",
-        "head": 7,
-        "aliases": []
-      },
-      {
-        "i": 7,
-        "text": "filter",
-        "ws": " ",
-        "lemma": "filter",
-        "pos": "VERB",
-        "tag": "VB",
-        "dep": "acl",
-        "head": 5,
-        "aliases": []
-      },
-      {
-        "i": 8,
-        "text": "the",
-        "ws": " ",
-        "lemma": "the",
-        "pos": "DET",
-        "tag": "DT",
-        "dep": "det",
-        "head": 9,
-        "aliases": []
-      },
-      {
-        "i": 9,
-        "text": "page",
-        "ws": " ",
-        "lemma": "page",
-        "pos": "NOUN",
-        "tag": "NN",
-        "dep": "dobj",
-        "head": 7,
-        "aliases": []
-      },
-      {
-        "i": 10,
-        "text": "by",
-        "ws": " ",
-        "lemma": "by",
-        "pos": "ADP",
-        "tag": "IN",
-        "dep": "prep",
-        "head": 7,
-        "aliases": []
-      },
-      {
-        "i": 11,
-        "text": "it",
-        "ws": "",
-        "lemma": "it",
-        "pos": "PRON",
-        "tag": "PRP",
-        "dep": "pobj",
-        "head": 10,
-        "aliases": []
-      }
-    ],
-    "matchedTokens": [
-      0,
-      4,
-      5,
-      7,
-      9,
-      10,
-      11
-    ],
-    "conditions": [
-      {
-        "kind": "tree",
-        "expr": "@select|click >> @filter >> 'page'"
-      },
-      {
-        "kind": "tree",
-        "expr": "'by' > 'it'"
-      }
-    ]
-  },
-  {
-    "id": "ui.every-sweep",
-    "pack": "ui",
-    "severity": "warning",
-    "scope": [
-      "ui.*"
-    ],
-    "message": "Dramatic 'Every ...' quantifier repeated 3+ times across the same UI view.",
-    "fix": "Strip sweeping 'Every' phrasing from dashboard chrome.",
-    "bad": "Every click updates every widget | Every scroll loads every new section",
-    "good": "Each click updates each widget | Each scroll loads each new section",
-    "matchedText": "Every",
-    "tokens": [
-      {
-        "i": 0,
-        "text": "Every",
-        "ws": " ",
-        "lemma": "every",
-        "pos": "DET",
-        "tag": "DT",
-        "dep": "det",
-        "head": 1,
-        "aliases": []
-      },
-      {
-        "i": 1,
-        "text": "click",
-        "ws": " ",
-        "lemma": "click",
-        "pos": "NOUN",
-        "tag": "NN",
-        "dep": "nsubj",
-        "head": 2,
-        "aliases": []
-      },
-      {
-        "i": 2,
-        "text": "updates",
-        "ws": " ",
-        "lemma": "update",
-        "pos": "VERB",
-        "tag": "VBZ",
-        "dep": "ROOT",
-        "head": 2,
-        "aliases": []
-      },
-      {
-        "i": 3,
-        "text": "every",
-        "ws": " ",
-        "lemma": "every",
-        "pos": "DET",
-        "tag": "DT",
-        "dep": "det",
-        "head": 4,
-        "aliases": []
-      },
-      {
-        "i": 4,
-        "text": "widget",
-        "ws": " ",
-        "lemma": "widget",
-        "pos": "NOUN",
-        "tag": "NN",
-        "dep": "dobj",
-        "head": 2,
-        "aliases": []
-      },
-      {
-        "i": 5,
-        "text": "|",
-        "ws": " ",
-        "lemma": "|",
-        "pos": "NOUN",
-        "tag": "NN",
-        "dep": "advmod",
-        "head": 8,
-        "aliases": []
-      },
-      {
-        "i": 6,
-        "text": "Every",
-        "ws": " ",
-        "lemma": "every",
-        "pos": "DET",
-        "tag": "DT",
-        "dep": "det",
-        "head": 7,
-        "aliases": []
-      },
-      {
-        "i": 7,
-        "text": "scroll",
-        "ws": " ",
-        "lemma": "scroll",
-        "pos": "NOUN",
-        "tag": "NN",
-        "dep": "nsubj",
-        "head": 8,
-        "aliases": []
-      },
-      {
-        "i": 8,
-        "text": "loads",
-        "ws": " ",
-        "lemma": "load",
-        "pos": "VERB",
-        "tag": "VBZ",
-        "dep": "ccomp",
-        "head": 2,
-        "aliases": []
-      },
-      {
-        "i": 9,
-        "text": "every",
-        "ws": " ",
-        "lemma": "every",
-        "pos": "DET",
-        "tag": "DT",
-        "dep": "det",
-        "head": 11,
-        "aliases": []
-      },
-      {
-        "i": 10,
-        "text": "new",
-        "ws": " ",
-        "lemma": "new",
-        "pos": "ADJ",
-        "tag": "JJ",
-        "dep": "amod",
-        "head": 11,
-        "aliases": []
-      },
-      {
-        "i": 11,
-        "text": "section",
-        "ws": "",
-        "lemma": "section",
-        "pos": "NOUN",
-        "tag": "NN",
-        "dep": "dobj",
-        "head": 8,
-        "aliases": []
-      }
-    ],
-    "matchedTokens": [
-      0,
-      1
-    ],
-    "conditions": [
-      {
-        "kind": "tree",
-        "expr": "'every'"
-      }
-    ]
-  },
-  {
-    "id": "ui.clause-or-punchline-in-title",
-    "pack": "ui",
-    "severity": "error",
-    "scope": [
-      "ui.title",
-      "ui.heading"
-    ],
-    "message": "UI headings name one action or noun phrase, not a 'Find where X happens, and fix it' setup-and-payoff.",
-    "fix": "Collapse to the direct outcome ('Fix your struggling agents') or a noun phrase.",
-    "bad": "Find where your agents struggle, and fix it",
-    "good": "Fix your struggling agents",
-    "matchedText": "where",
-    "tokens": [
-      {
-        "i": 0,
-        "text": "Find",
-        "ws": " ",
-        "lemma": "find",
-        "pos": "VERB",
-        "tag": "VB",
-        "dep": "ROOT",
-        "head": 0,
-        "aliases": []
-      },
-      {
-        "i": 1,
-        "text": "where",
-        "ws": " ",
-        "lemma": "where",
-        "pos": "SCONJ",
-        "tag": "WRB",
-        "dep": "advmod",
-        "head": 4,
-        "aliases": []
-      },
-      {
-        "i": 2,
-        "text": "your",
-        "ws": " ",
-        "lemma": "your",
-        "pos": "PRON",
-        "tag": "PRP$",
-        "dep": "poss",
-        "head": 3,
-        "aliases": []
-      },
-      {
-        "i": 3,
-        "text": "agents",
-        "ws": " ",
-        "lemma": "agent",
-        "pos": "NOUN",
-        "tag": "NNS",
-        "dep": "nsubj",
-        "head": 4,
-        "aliases": []
-      },
-      {
-        "i": 4,
-        "text": "struggle",
-        "ws": "",
-        "lemma": "struggle",
-        "pos": "VERB",
-        "tag": "VBP",
-        "dep": "ccomp",
-        "head": 0,
-        "aliases": []
-      },
-      {
-        "i": 5,
-        "text": ",",
-        "ws": " ",
-        "lemma": ",",
-        "pos": "PUNCT",
-        "tag": ",",
-        "dep": "punct",
-        "head": 0,
-        "aliases": []
-      },
-      {
-        "i": 6,
-        "text": "and",
-        "ws": " ",
-        "lemma": "and",
-        "pos": "CCONJ",
-        "tag": "CC",
-        "dep": "cc",
-        "head": 0,
-        "aliases": []
-      },
-      {
-        "i": 7,
-        "text": "fix",
-        "ws": " ",
-        "lemma": "fix",
-        "pos": "VERB",
-        "tag": "VB",
-        "dep": "conj",
-        "head": 0,
-        "aliases": []
-      },
-      {
-        "i": 8,
-        "text": "it",
-        "ws": "",
-        "lemma": "it",
-        "pos": "PRON",
-        "tag": "PRP",
-        "dep": "dobj",
-        "head": 7,
-        "aliases": []
-      }
-    ],
-    "matchedTokens": [
-      1,
-      4,
-      5,
-      6,
-      7
-    ],
-    "conditions": [
-      {
-        "kind": "tree",
-        "expr": "wh_word"
-      },
-      {
-        "kind": "tree",
-        "expr": "subordinate_clause"
-      },
-      {
-        "kind": "tree",
-        "expr": "',' . 'and|or|then' . verb"
       }
     ]
   }
