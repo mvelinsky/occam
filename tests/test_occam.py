@@ -682,6 +682,265 @@ def test_five_pr_prose_checks_for_contrast_vagueness_virtue_sales_and_fragments(
     assert ENGINE.check_slots(extract_markdown(good_md, "good.md")) == []
 
 
+def test_staccato_slogan_and_copula_drop_slogan_without_false_positives() -> None:
+    bad_staccato_md = (
+        "## One platform. Every layer. End to end.\n\n"
+        "Zero config. Instant deploy.\n\n"
+        "No monthly fees. No revenue share.\n\n"
+        "Beyond an answer. Into the work.\n\n"
+        "Fast builds. Clean diffs. Happy teams.\n"
+    )
+    staccato_hits = [f.rule_id for f in ENGINE.check_slots(extract_markdown(bad_staccato_md, "bad_staccato.md"))]
+    assert staccato_hits.count("prose.staccato-slogan") == 5
+
+    bad_copula_md = (
+        "Every process visible. Every rule auditable.\n\n"
+        "Every decision traceable, every agent accountable.\n\n"
+        "Each tenant isolated.\n"
+    )
+    copula_hits = [f.rule_id for f in ENGINE.check_slots(extract_markdown(bad_copula_md, "bad_copula.md"))]
+    assert copula_hits.count("prose.copula-drop-slogan") == 4
+
+    # UI slots also enforce both slogan rules (even without a trailing period)
+    bad_ui = (
+        '<section>\n'
+        '  <h2 data-occam="title">One platform. Every layer. End to end</h2>\n'
+        '  <p data-occam="subtitle">Every process visible</p>\n'
+        '</section>\n'
+    )
+    ui_hits = {f.rule_id for f in ENGINE.check_slots(extract_ui_markup(bad_ui, "SloganHero.tsx"))}
+    assert "prose.staccato-slogan" in ui_hits
+    assert "prose.copula-drop-slogan" in ui_hits
+
+    # Clean rewrites, existential 'No/Zero X required' shorthand, and tricky edge cases must pass with 0 findings
+    good_md = (
+        "## Architecture\n\n"
+        "Zino runs workflows across every layer of the stack.\n\n"
+        "Every process is visible and every rule is auditable.\n\n"
+        "No credit card required.\n\n"
+        "No setup needed.\n\n"
+        "No issues found.\n\n"
+        "Zero configuration necessary.\n\n"
+        "Free 14-day trial. No credit card required.\n\n"
+        "Every test passed.\n\n"
+        "No tests failed.\n\n"
+        "No user-visible changes.\n\n"
+        "All options available in the CLI\n\n"
+        "No configuration required for local development\n\n"
+        "- **Default.** 30 seconds.\n"
+        "- **Story video.** Short MP4 clip.\n\n"
+        "Figure 1. Latency across models.\n\n"
+        "Step 1. Install the package.\n\n"
+        "Do it. Watch it happen.\n\n"
+        "Quantum mechanics is non-local. Bell's theorem. Entanglement. The delayed-choice quantum eraser. Cause and effect bend.\n"
+    )
+    assert ENGINE.check_slots(extract_markdown(good_md, "good.md")) == []
+
+
+def test_min_consecutive_and_after_combinators_inline_and_by_rule_id(tmp_path: Path) -> None:
+    bad_md = (
+        "People you know. Context you keep.\n\n"
+        "Data you own. Models you choose.\n\n"
+        "Ideas don't change lives. Launched products do.\n\n"
+        "Chatbots can't run billing. Agents can.\n"
+    )
+    findings = ENGINE.check_slots(extract_markdown(bad_md, "bad.md"))
+    fired = [f.rule_id for f in findings]
+    assert fired.count("prose.contact-clause-echo") == 2
+    assert fired.count("prose.negation-do-micdrop") == 2
+    assert "People you know. Context you keep." in {f.matched_text for f in findings}
+    assert "Ideas don't change lives. Launched products do." in {f.matched_text for f in findings}
+
+    # Single contact clause or un-negated setup must NOT fire
+    clean_md = (
+        "## People\n\n"
+        "People you know can join the workspace.\n\n"
+        "Prototypes test assumptions. Launched products do the real work.\n"
+    )
+    assert ENGINE.check_slots(extract_markdown(clean_md, "clean.md")) == []
+
+    # UI slots also split sentences for min_consecutive / after rules
+    bad_ui = '<p data-occam="subtitle">People you know. Context you keep.</p>\n'
+    assert "prose.contact-clause-echo" in {
+        f.rule_id for f in ENGINE.check_slots(extract_ui_markup(bad_ui, "Hero.tsx"))
+    }
+
+    # Chaining `after: <rule_id>` by referencing another rule's ID
+    chained_yaml = tmp_path / "chained.yaml"
+    chained_yaml.write_text(
+        "rules:\n"
+        "  - id: custom.alpha\n"
+        "    scope: [prose.body]\n"
+        "    tree: \"'alpha'\"\n"
+        "    message: 'Alpha setup.'\n"
+        "  - id: custom.beta-after-alpha\n"
+        "    scope: [prose.body]\n"
+        "    after: custom.alpha\n"
+        "    tree: \"'beta'\"\n"
+        "    message: 'Beta immediately after alpha.'\n",
+        encoding="utf-8",
+    )
+    chained_engine = OccamEngine(rule_paths=[chained_yaml])
+    hit_slots = extract_markdown("The alpha arrived. The beta followed.\n", "hit.md")
+    miss_slots = extract_markdown("The alpha arrived. Nothing happened. The beta followed.\n", "miss.md")
+    hit_ids = [f.rule_id for f in chained_engine.check_slots(hit_slots)]
+    miss_ids = [f.rule_id for f in chained_engine.check_slots(miss_slots)]
+    assert "custom.beta-after-alpha" in hit_ids
+    assert "custom.beta-after-alpha" not in miss_ids
+
+
+def test_person_whiplash_ignores_technical_compounds_and_non_human_senses() -> None:
+    # Genuine mid-sentence person whiplash MUST still fire
+    bad_sentences = [
+        "When you configure the API gateway, an admin must verify each route.",
+        "A developer can install the CLI in seconds so you can lint your markdown files.",
+        "Users can customize the dashboard whenever you add a new widget.",
+    ]
+    for sent in bad_sentences:
+        slots = extract_markdown(sent + "\n", "bad.md")
+        fired = {f.rule_id for f in ENGINE.check_slots(slots)}
+        assert "prose.person-whiplash" in fired, f"Expected person-whiplash on: {sent!r}"
+
+    # Compound modifiers, technical head nouns, possessives, and developer-vs-end-user MUST pass
+    clean_sentences = [
+        "Keep your business logic separate from your user interface.",
+        "If activated, you have one session hash per user session.",
+        "You can enable the object spread operator proposal to copy state.",
+        "You can use the spread operator in your reducer.",
+        "Open the file in your code editor before you commit.",
+        "Test your layout with a screen reader.",
+        "Check the user agent header before returning your response.",
+        "Build your user-facing views with developer-friendly defaults.",
+        "Invite your team and notify your customer when the build finishes.",
+        "Keep your prose in consistent grammatical person.",
+        "You can cap rate limits at 100 requests per user.",
+        "You can redirect back to the page the user came from.",
+        "Update the browser URL whenever the user reaches a new place in your app.",
+    ]
+    for sent in clean_sentences:
+        slots = extract_markdown(sent + "\n", "clean.md")
+        findings = ENGINE.check_slots(slots)
+        assert "prose.person-whiplash" not in {f.rule_id for f in findings}, (
+            f"Unexpected person-whiplash on {sent!r}: {findings}"
+        )
+
+    # Exact token span highlighting (`you … admin` rather than the entire sentence)
+    whiplash_findings = [
+        f
+        for f in ENGINE.check_slots(
+            extract_markdown(
+                "When you configure the API gateway, an admin must verify each route.\n",
+                "span.md",
+            )
+        )
+        if f.rule_id == "prose.person-whiplash"
+    ]
+    assert len(whiplash_findings) == 1
+    assert whiplash_findings[0].matched_text == "you … admin"
+
+
+def test_semantic_dsl_token_aliases_compose_in_custom_rules(tmp_path: Path) -> None:
+    custom_yaml = tmp_path / "semantic.yaml"
+    custom_yaml.write_text(
+        "rules:\n"
+        "  - id: custom.role-subject\n"
+        "    scope: [prose.body]\n"
+        "    tree: \"human_role+subject < finite_verb >dobj concrete_noun\"\n"
+        "    message: 'Role subject with concrete object.'\n"
+        "  - id: custom.starved-seesaw\n"
+        "    scope: [prose.body]\n"
+        "    tree: \"clause_head >conj noun_starved_verb > anaphor_subject\"\n"
+        "    message: 'Pronoun-starved second clause.'\n"
+        "  - id: custom.slogan-pair\n"
+        "    scope: [prose.body]\n"
+        "    min_consecutive: 2\n"
+        "    tree: \"slogan_lead\"\n"
+        "    message: 'Back-to-back slogan leads.'\n",
+        encoding="utf-8",
+    )
+    custom_engine = OccamEngine(rule_paths=[custom_yaml], model_name="en_core_web_sm")
+
+    # 1. `human_role+subject` hits referential role noun, skips `user interface` compound
+    assert [
+        f.rule_id
+        for f in custom_engine.check_slots(
+            extract_markdown("An engineer deploys the service.\n", "a.md")
+        )
+    ] == ["custom.role-subject"]
+    assert (
+        custom_engine.check_slots(
+            extract_markdown("Your user interface renders the table.\n", "b.md")
+        )
+        == []
+    )
+
+    # 2. `clause_head >conj noun_starved_verb > anaphor_subject`
+    assert [
+        f.rule_id
+        for f in custom_engine.check_slots(
+            extract_markdown(
+                "Each model produces fewer errors, and they remain harder to spot.\n",
+                "c.md",
+            )
+        )
+    ] == ["custom.starved-seesaw"]
+
+    # 3. `slogan_lead` with `min_consecutive: 2`
+    assert [
+        f.rule_id
+        for f in custom_engine.check_slots(
+            extract_markdown("Zero config. Instant feedback.\n", "d.md")
+        )
+    ] == ["custom.slogan-pair"]
+
+
+def test_trailing_as_clause_and_playground_ui_bundle() -> None:
+    from occam.playground import DIST, Playground, UI_DIR
+
+    bad_md = (
+        "New conversations are assigned as they arrive.\n\n"
+        "Events are logged as they happen.\n\n"
+        "Requests are processed as they come in.\n\n"
+        "Schemas are validated as it runs.\n"
+    )
+    hits = [f.rule_id for f in ENGINE.check_slots(extract_markdown(bad_md, "bad.md"))]
+    assert hits.count("prose.trailing-as-clause") == 4
+
+    # UI hint slots also catch pantomime `as they arrive` tails
+    ui_hits = {
+        f.rule_id
+        for f in ENGINE.check_slots(
+            extract_ui_markup('<p data-occam="hint">Tickets are routed as they arrive.</p>\n', "Queue.tsx")
+        )
+    }
+    assert "prose.trailing-as-clause" in ui_hits
+
+    # Leading `As it grows`, copula `as they are`, and concrete objects (`as they enter the queue`) pass
+    clean_md = (
+        "New conversations are assigned automatically.\n\n"
+        "As it grows, split the reducer into smaller modules.\n\n"
+        "Leave existing configuration files as they are.\n\n"
+        "Messages are routed as they enter the queue.\n"
+    )
+    assert ENGINE.check_slots(extract_markdown(clean_md, "clean.md")) == []
+
+    # Playground serves from renamed `ui/dist` and exposes sequence/DSL metadata cleanly
+    assert UI_DIR.name == "ui" and UI_DIR.is_dir()
+    assert (DIST / "index.html").is_file()
+    pg = Playground(model="en_core_web_sm")
+    rules_by_id = {r["id"]: r for r in pg.rules()["rules"]}
+    assert len(rules_by_id) >= 40
+    assert rules_by_id["prose.contact-clause-echo"]["min_consecutive"] == 2
+    assert any(c["group"] == "after" for c in rules_by_id["prose.negation-do-micdrop"]["conditions"])
+    exp = pg.explain("New support tickets are assigned as they arrive.", rule_id="prose.trailing-as-clause")
+    assert any(c["passed"] and c.get("tokens") for c in exp["conditions"])
+
+
+
+
+
+
+
 
 
 

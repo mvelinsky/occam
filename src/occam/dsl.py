@@ -6,8 +6,240 @@ from dataclasses import dataclass
 import re
 from typing import Any
 
+from spacy.tokens import Token
 
-# Built-in human-friendly grammar aliases (no 1993 Penn Treebank memorization required)
+
+# Semantic / lexical vocabularies backing Occam's high-level DSL token aliases.
+HUMAN_ROLE_LEMMAS: frozenset[str] = frozenset(
+    {
+        "writer",
+        "editor",
+        "author",
+        "reader",
+        "user",
+        "developer",
+        "engineer",
+        "operator",
+        "agent",
+        "customer",
+        "admin",
+        "reviewer",
+        "person",
+        "team",
+    }
+)
+
+NON_HUMAN_ROLE_MODIFIERS: dict[str, frozenset[str]] = {
+    "operator": frozenset(
+        {
+            "spread", "rest", "ternary", "binary", "unary", "bitwise", "logical",
+            "boolean", "comparison", "relational", "equality", "assignment",
+            "arithmetic", "math", "mathematical", "pipe", "pipeline", "overload",
+            "overloaded", "nullish", "coalesce", "coalescing", "chain", "chaining",
+            "optional", "comma", "typeof", "instanceof", "delete", "void", "await",
+            "new", "in", "index", "subscript", "slice", "range", "regex", "query",
+            "search", "filter", "join", "sql", "type", "keyof", "infix", "prefix",
+            "postfix", "precedence", "kubernetes", "k8s", "helm", "custom",
+        }
+    ),
+    "editor": frozenset(
+        {
+            "text", "code", "source", "markdown", "rich", "visual", "wysiwyg",
+            "block", "inline", "hex", "vim", "neovim", "emacs", "vscode", "cursor",
+            "atom", "sublime", "monaco", "codemirror", "prose", "node", "graph",
+            "shader", "level", "video", "audio", "image", "photo", "pdf", "theme",
+            "style", "config", "configuration", "default", "external", "local",
+            "online", "web", "desktop", "modal", "split",
+        }
+    ),
+    "reader": frozenset(
+        {
+            "screen", "rss", "feed", "pdf", "file", "stream", "buffered", "buffer",
+            "byte", "line", "csv", "json", "xml", "card", "barcode", "qr", "rfid",
+            "nfc", "fingerprint", "biometric", "ebook", "news", "mail", "document",
+            "memory", "string", "io",
+        }
+    ),
+    "writer": frozenset(
+        {
+            "file", "stream", "buffered", "buffer", "byte", "line", "csv", "json",
+            "xml", "log", "response", "output", "socket", "disk", "wal", "memory",
+            "string", "io",
+        }
+    ),
+    "agent": frozenset(
+        {
+            "user", "http", "https", "ssh", "gpg", "tls", "ssl", "proxy",
+            "forwarding", "transfer", "mail", "delivery", "monitoring", "telemetry",
+            "logging", "metric", "metrics", "daemon", "host", "node", "build",
+            "ci", "runner", "client", "network", "snmp", "jvm", "java",
+        }
+    ),
+    "person": frozenset({"first", "second", "third", "grammatical"}),
+    "user": frozenset({"end"}),
+}
+
+SECOND_PERSON_WORDS: frozenset[str] = frozenset(
+    {"you", "your", "yours", "yourself", "yourselves"}
+)
+
+EMPTY_ANAPHOR_WORDS: frozenset[str] = frozenset(
+    {"ones", "one", "rest", "those", "that", "it", "they", "this"}
+)
+
+SLOGAN_LEAD_WORDS: frozenset[str] = frozenset(
+    {"one", "zero", "every", "each", "all", "any", "instant", "pure", "full", "total", "end"}
+)
+
+
+def is_human_role_referent(tok: Any) -> bool:
+    """True when `tok` denotes a 3rd-person human role competing with `you`."""
+    if tok.pos_ != "NOUN":
+        return False
+    lemma = tok.lemma_.lower()
+    if lemma not in HUMAN_ROLE_LEMMAS:
+        return False
+
+    # Attributive/compound modifiers ("user interface", "user session",
+    # "operator proposal", "user-facing", "developer-friendly") modify another
+    # head word rather than introducing a person referent.
+    if tok.dep_ in {"compound", "amod", "nmod", "npadvmod"}:
+        return False
+
+    children = list(tok.children)
+
+    # Fixed prepositional phrases ("in person", "per user", "per customer").
+    if tok.dep_ == "pobj" and tok.head.lower_ in {"in", "per"}:
+        if not any(c.dep_ in {"det", "poss", "amod", "compound"} for c in children):
+            return False
+
+    # Possessive-anchored other parties or tools ("your team", "your customer",
+    # "your editor", "our admin") are explicitly distinct from `you`.
+    if any(c.dep_ == "poss" and c.lower_ in {"your", "my", "our"} for c in children):
+        return False
+
+    # Polysemous technical/grammatical head nouns ("spread operator",
+    # "code editor", "screen reader", "stream writer", "user agent",
+    # "grammatical person", "end user").
+    inanimate_mods = NON_HUMAN_ROLE_MODIFIERS.get(lemma)
+    if inanimate_mods:
+        for child in children:
+            if child.dep_ in {"compound", "amod", "nmod", "npadvmod"} and (
+                child.lower_ in inanimate_mods or child.lemma_.lower() in inanimate_mods
+            ):
+                return False
+
+    # Definite singular "the user" / "the customer": in software docs, `you`
+    # addresses the developer while "the user" / "the customer" denotes the
+    # downstream end-user of the application.
+    if lemma in {"user", "customer"} and tok.tag_ == "NN":
+        if any(c.dep_ == "det" and c.lower_ == "the" for c in children):
+            return False
+
+    return True
+
+
+def is_second_person(tok: Any) -> bool:
+    """True when `tok` is a 2nd-person pronoun (`you`, `your`, `yours`, `yourself`, `yourselves`)."""
+    return tok.lower_ in SECOND_PERSON_WORDS
+
+
+def is_empty_anaphor(tok: Any) -> bool:
+    """True when `tok` is an empty pointer word (`ones`, `one`, `rest`, `those`, `that`, `it`, `they`, `this`)."""
+    return tok.lower_ in EMPTY_ANAPHOR_WORDS
+
+
+def is_concrete_noun(tok: Any) -> bool:
+    """True when `tok` is a common/proper noun other than an empty pointer word."""
+    return tok.pos_ in {"NOUN", "PROPN"} and tok.lower_ not in EMPTY_ANAPHOR_WORDS
+
+
+def is_clause_head(tok: Any) -> bool:
+    """True when `tok` is a finite main/clause-head verb or modal (excluding auxiliary dependents)."""
+    return (
+        tok.pos_ in {"VERB", "AUX"}
+        and tok.tag_ in {"VBD", "VBP", "VBZ", "MD"}
+        and tok.dep_ not in {"aux", "auxpass"}
+    )
+
+
+def is_anaphor_subject(tok: Any) -> bool:
+    """True when `tok` is a clause subject backed only by an empty pointer or bare pronoun."""
+    if tok.dep_ not in {"nsubj", "nsubjpass", "expl"}:
+        return False
+    if tok.lower_ in EMPTY_ANAPHOR_WORDS:
+        return True
+    if tok.pos_ == "PRON":
+        return not any(is_concrete_noun(st) for st in tok.subtree)
+    return False
+
+
+def is_noun_starved_verb(tok: Any) -> bool:
+    """True when `tok` is a finite clause-head verb whose own clause contains zero concrete nouns."""
+    if not is_clause_head(tok):
+        return False
+    subj_children = [c for c in tok.children if c.dep_ in {"nsubj", "nsubjpass", "expl"}]
+    start_i = subj_children[0].left_edge.i if subj_children else tok.left_edge.i
+    for ct in tok.subtree:
+        if ct.i < start_i:
+            continue
+        if any(anc.dep_ == "conj" and anc != tok and anc.head == tok for anc in ct.ancestors):
+            continue
+        if is_concrete_noun(ct) and ct.lower_ not in {"eye", "hand"}:
+            return False
+    return True
+
+
+def is_slogan_lead(tok: Any) -> bool:
+    """True when `tok` opens a sentence with a billboard quantifier/intensifier."""
+    if tok.lower_ not in SLOGAN_LEAD_WORDS:
+        return False
+    sent = tok.sent if tok.doc.has_annotation("SENT_START") else tok.doc[:]
+    return all(t.is_punct or t.is_space for t in sent if t.i < tok.i)
+
+
+def _register_token_extensions() -> None:
+    extensions: tuple[tuple[str, Any], ...] = (
+        ("is_human_role", is_human_role_referent),
+        ("is_second_person", is_second_person),
+        ("is_empty_anaphor", is_empty_anaphor),
+        ("is_concrete_noun", is_concrete_noun),
+        ("is_clause_head", is_clause_head),
+        ("is_anaphor_subject", is_anaphor_subject),
+        ("is_noun_starved_verb", is_noun_starved_verb),
+        ("is_slogan_lead", is_slogan_lead),
+    )
+    for name, getter in extensions:
+        Token.set_extension(name, getter=getter, force=True)
+
+
+_register_token_extensions()
+
+
+# Plain-English descriptions for underscore extensions (used by `occam rules --expand` and `occam synth`)
+EXTENSION_DESCRIPTIONS: dict[str, str] = {
+    "is_human_role": (
+        f"referential 3rd-person human role noun (head noun in {', '.join(sorted(HUMAN_ROLE_LEMMAS))}; "
+        "excluding compound modifiers like 'user interface'/'operator proposal', inanimate technical senses "
+        "like 'spread operator'/'code editor'/'user agent', 'your <role>', and developer-vs-end-user 'the user')"
+    ),
+    "is_second_person": f"2nd-person pronoun ({', '.join(sorted(SECOND_PERSON_WORDS))})",
+    "is_empty_anaphor": f"empty pointer word ({', '.join(sorted(EMPTY_ANAPHOR_WORDS))})",
+    "is_concrete_noun": "concrete common or proper noun (excluding empty pointer words)",
+    "is_clause_head": "finite clause-head verb or modal (excluding auxiliary dependents)",
+    "is_anaphor_subject": (
+        "clause subject backed only by an empty pointer/pronoun "
+        f"({', '.join(sorted(EMPTY_ANAPHOR_WORDS))}) with no concrete noun"
+    ),
+    "is_noun_starved_verb": "finite clause-head verb whose own clause contains zero concrete nouns",
+    "is_slogan_lead": (
+        "sentence-opening billboard quantifier or intensifier "
+        f"({', '.join(sorted(SLOGAN_LEAD_WORDS))})"
+    ),
+}
+
+
+# Built-in human-friendly grammar & semantic aliases (no 1993 Penn Treebank memorization required)
 TOKEN_ALIASES: dict[str, dict[str, Any]] = {
     "any": {},
     "*": {},
@@ -16,6 +248,8 @@ TOKEN_ALIASES: dict[str, dict[str, Any]] = {
     "noun": {"POS": {"IN": ["NOUN", "PROPN"]}},
     "common_noun": {"POS": "NOUN"},
     "proper_noun": {"POS": "PROPN"},
+    "concrete_noun": {"_": {"is_concrete_noun": True}},
+    "human_role": {"_": {"is_human_role": True}},
     "verb": {"POS": {"IN": ["VERB", "AUX"]}},
     "lexical_verb": {"POS": "VERB"},
     "aux": {"POS": "AUX"},
@@ -23,6 +257,8 @@ TOKEN_ALIASES: dict[str, dict[str, Any]] = {
         "POS": {"IN": ["VERB", "AUX"]},
         "TAG": {"IN": ["VBD", "VBP", "VBZ", "MD"]},
     },
+    "clause_head": {"_": {"is_clause_head": True}},
+    "noun_starved_verb": {"_": {"is_noun_starved_verb": True}},
     "past_verb": {"TAG": "VBD"},
     "action_finite_verb": {
         "POS": "VERB",
@@ -33,6 +269,10 @@ TOKEN_ALIASES: dict[str, dict[str, Any]] = {
     "gerund": {"TAG": "VBG"},
     "infinitive": {"TAG": "VB"},
     "pronoun": {"POS": "PRON"},
+    "second_person": {"_": {"is_second_person": True}},
+    "empty_anaphor": {"_": {"is_empty_anaphor": True}},
+    "anaphor_subject": {"_": {"is_anaphor_subject": True}},
+    "slogan_lead": {"_": {"is_slogan_lead": True}},
     "adjective": {"POS": "ADJ"},
     "adverb": {"POS": "ADV"},
     "preposition": {"POS": "ADP"},
@@ -65,7 +305,7 @@ _MASTER_TOKEN_RE = re.compile(
         (?P<rparen>\)) |
         (?P<op>>>[A-Za-z_|]*|>[A-Za-z_|]*|<<|<|\.\.|\.\*|\.|~\+) |
         (?P<raw>\[[^\]]+\]) |
-        (?P<Atom>(?:'[^']*'|"[^"]*"|@[A-Za-z0-9_|-]+|/[A-Za-z0-9_^$.*+?()[\]|\\-]+/|[A-Za-z_*][A-Za-z0-9_]*)(?:\+(?:'[^']*'|"[^"]*"|@[A-Za-z0-9_|-]+|/[A-Za-z0-9_^$.*+?()[\]|\\-]+/|[A-Za-z_*][A-Za-z0-9_]*))*)
+        (?P<Atom>(?:'[^']*'|"[^"]*"|@[A-Za-z0-9_|-]+|/[A-Za-z0-9_^$.*+?()[\]|\\-]+/|[A-Za-z_*][A-Za-z0-9_]*)(?:\+(?:'[^']*'|\"[^\"]*\"|@[A-Za-z0-9_|-]+|/[A-Za-z0-9_^$.*+?()[\]|\\-]+/|[A-Za-z_*][A-Za-z0-9_]*))*)
     )
     """,
     re.VERBOSE,
@@ -74,10 +314,13 @@ _MASTER_TOKEN_RE = re.compile(
 
 def _merge_attr(target: dict[str, Any], key: str, value: Any) -> None:
     if key not in target:
-        target[key] = value
+        target[key] = dict(value) if isinstance(value, dict) else value
         return
     existing = target[key]
     if existing == value:
+        return
+    if key == "_" and isinstance(existing, dict) and isinstance(value, dict):
+        target[key] = {**existing, **value}
         return
     existing_set = set(existing["IN"]) if isinstance(existing, dict) and "IN" in existing else {existing}
     new_set = set(value["IN"]) if isinstance(value, dict) and "IN" in value else {value}
@@ -114,6 +357,10 @@ def _parse_raw_brackets(raw: str) -> dict[str, Any]:
     return attrs
 
 
+def _copy_alias_attrs(alias_attrs: dict[str, Any]) -> dict[str, Any]:
+    return {k: (dict(v) if isinstance(v, dict) else v) for k, v in alias_attrs.items()}
+
+
 def _parse_atom_piece(piece: str) -> list[dict[str, Any]]:
     """Return 1+ token attribute dicts (multi-word literals expand into adjacent tokens)."""
     if (piece.startswith("'") and piece.endswith("'")) or (piece.startswith('"') and piece.endswith('"')):
@@ -137,7 +384,7 @@ def _parse_atom_piece(piece: str) -> list[dict[str, Any]]:
         return [{"LOWER": {"REGEX": piece[1:-1]}}]
 
     if piece in TOKEN_ALIASES:
-        return [dict(TOKEN_ALIASES[piece])]
+        return [_copy_alias_attrs(TOKEN_ALIASES[piece])]
 
     raise ValueError(
         f"Unknown DSL token selector {piece!r}. "
@@ -193,7 +440,8 @@ def compile_tree_dsl(expr: str) -> list[dict[str, Any]]:
       "relative_clause"
       "past_participle > 'by'"
       "',' . 'the way' .. finite_verb"
-      "verb (> 'and|so|but') (>conj verb >nsubj 'ones|rest|those')"
+      "clause_head >conj noun_starved_verb > anaphor_subject"
+      "human_role .. second_person"
     """
     pos = 0
     tokens: list[tuple[str, Any]] = []
@@ -234,7 +482,7 @@ def compile_tree_dsl(expr: str) -> list[dict[str, Any]]:
         curr_left = left_id
         curr_edge = edge
         for idx_a, attrs in enumerate(attrs_list):
-            node_attrs = dict(attrs)
+            node_attrs = _copy_alias_attrs(attrs)
             nid = next_id()
             if curr_left is None:
                 pattern.append({"RIGHT_ID": nid, "RIGHT_ATTRS": node_attrs})
@@ -336,5 +584,18 @@ def describe_token_aliases(token: Any) -> list[str]:
         labels.append("bare_adverbial_np")
     elif token.dep_ == "nsubjpass":
         labels.append("passive_subject")
+
+    if token._.is_human_role:
+        labels.append("human_role")
+    if token._.is_second_person:
+        labels.append("second_person")
+    if token._.is_empty_anaphor:
+        labels.append("empty_anaphor")
+    if token._.is_anaphor_subject:
+        labels.append("anaphor_subject")
+    if token._.is_noun_starved_verb:
+        labels.append("noun_starved_verb")
+    if token._.is_slogan_lead:
+        labels.append("slogan_lead")
 
     return labels

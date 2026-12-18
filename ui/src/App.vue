@@ -34,7 +34,7 @@ function onPopState() {
 
 function inspectFinding(f: Finding) {
   const rule = o.rulesById.value.get(f.rule_id)
-  const firstTree = rule?.conditions.find((c) => c.kind === 'tree')?.expr ?? ''
+  const firstTree = rule?.conditions.find((c) => c.kind === 'tree' && c.group !== 'after')?.expr ?? rule?.conditions.find((c) => c.kind === 'tree')?.expr ?? ''
   page.value = 'explain'
   nextTick(() => explainRef.value?.inspect(f.context_text, firstTree))
 }
@@ -289,7 +289,7 @@ const cleanState = computed(
             <div v-if="status === 'offline'" class="space-y-3 px-5 pt-6 text-[13px] leading-relaxed text-zinc-500">
               <p class="text-zinc-300">The Occam engine isn’t running.</p>
               <p>From the repo root:</p>
-              <pre class="rounded-md border border-zinc-800 bg-black/40 px-3 py-2 font-mono text-[12px] text-zinc-300">uv run python web/server.py</pre>
+              <pre class="rounded-md border border-zinc-800 bg-black/40 px-3 py-2 font-mono text-[12px] text-zinc-300">occam ui</pre>
               <p>This panel reconnects on its own.</p>
             </div>
 

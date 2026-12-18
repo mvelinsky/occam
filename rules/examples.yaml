@@ -66,7 +66,7 @@ examples:
       good: The system logs show how users navigate the dashboard in predictable patterns.
       matched_text: recurring tells
   prose.anaphor-seesaw:
-    rule_hash: f72713bc85ba
+    rule_hash: 63cd76793df3
     items:
     - bad: The ones that fail validation are flagged, and the ones for the rest get logged separately.
       good: Failed validations are flagged, while remaining items are logged separately.
@@ -78,14 +78,13 @@ examples:
       good: The model's performance is harder to spot when debugging edge cases in production.
       matched_text: by eye
   prose.person-whiplash:
-    rule_hash: 35b58f6675a3
+    rule_hash: af424661568d
     items:
     - bad: When you configure the API gateway, an admin must verify that each route has a valid timeout
         setting before deploying to production.
       good: Configure the API gateway, then verify each route has a valid timeout setting before deploying
         to production.
-      matched_text: When you configure the API gateway, an admin must verify that each route has a valid
-        timeout setting before deploying to production.
+      matched_text: you … admin
   prose.empowerment-closer:
     rule_hash: 45cd73e05753
     items:
@@ -247,3 +246,33 @@ examples:
     - bad: Always.
       good: Run the linter before each commit.
       matched_text: Always.
+  prose.staccato-slogan:
+    rule_hash: 20411b1e6f61
+    items:
+    - bad: One platform. Every layer. End to end.
+      good: Our unified platform delivers consistent performance across every architectural layer.
+      matched_text: One platform. Every layer. End to end.
+  prose.copula-drop-slogan:
+    rule_hash: 778bf2fb4f59
+    items:
+    - bad: Every process visible and every rule auditable
+      good: Every process is visible and every rule is auditable
+      matched_text: Every process visible
+  prose.contact-clause-echo:
+    rule_hash: ee43a7ef8717
+    items:
+    - bad: Users you trust. Context you preserve.
+      good: Trust users and preserve their context.
+      matched_text: Users you trust. Context you preserve.
+  prose.negation-do-micdrop:
+    rule_hash: b58b824f3e23
+    items:
+    - bad: Ideas don't change lives. Launched products do.
+      good: Launched products change lives, not ideas.
+      matched_text: Ideas don't change lives. Launched products do.
+  prose.trailing-as-clause:
+    rule_hash: 4e7c8bb01cc2
+    items:
+    - bad: New support tickets are assigned as they arrive.
+      good: New support tickets are assigned automatically.
+      matched_text: are assigned as they arrive

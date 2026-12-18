@@ -31,6 +31,7 @@ TS_HEADER = """\
 import type { Token } from './occam-types'
 
 export interface PatternCondition {
+  group?: 'all' | 'any' | 'after'
   kind: 'tree' | 'not_tree' | 'metric'
   expr: string
   values?: Record<string, number>
@@ -41,6 +42,8 @@ export interface SyntaxPattern {
   pack: 'prose' | 'ui' | 'typst'
   severity: 'error' | 'warning' | 'info'
   scope: string[]
+  level?: 'sentence' | 'slot'
+  minConsecutive?: number
   message: string
   fix: string
   bad: string
@@ -118,6 +121,8 @@ def build_catalog() -> list[dict]:
             conditions: list[dict] = []
             for c in chosen_conds:
                 entry: dict = {"kind": c["kind"], "expr": c["expr"]}
+                if c.get("group") == "after":
+                    entry["group"] = "after"
                 if c["kind"] == "metric" and c.get("values"):
                     entry["values"] = c["values"]
                 conditions.append(entry)
@@ -139,6 +144,10 @@ def build_catalog() -> list[dict]:
                 "good": good_text,
                 "matchedText": matched_text,
             }
+            if spec.level == "slot":
+                item["level"] = "slot"
+            if spec.min_consecutive >= 2:
+                item["minConsecutive"] = spec.min_consecutive
             if paired_title:
                 item["pairedTitle"] = paired_title
             item["tokens"] = tokens

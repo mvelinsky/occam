@@ -20,17 +20,17 @@ const STARTERS = [
   {
     label: 'CENTIPEDE CLAUSE',
     text: 'Each new model produces fewer of them, and the ones that remain are harder to spot by eye.',
-    dsl: "verb > 'by' > 'eye'",
+    dsl: 'clause_head >conj noun_starved_verb > anaphor_subject',
   },
   {
-    label: 'STAGED CONTRAST',
-    text: 'It is not merely a syntax linter — it is a structural weapon for prose.',
-    dsl: '',
+    label: 'PERSON WHIPLASH',
+    text: 'When you configure the API gateway, an admin must verify each route.',
+    dsl: 'second_person .. human_role',
   },
   {
-    label: 'TRAILING ANALOGY',
-    text: 'Occam parses every sentence into a dependency tree and checks it against rules, the way a compiler checks code.',
-    dsl: "',' . 'the way'",
+    label: 'PANTOMIME AS-CLAUSE',
+    text: 'New support tickets are assigned as they arrive.',
+    dsl: "verb .. 'as' < lexical_verb+noun_starved_verb+subordinate_clause >nsubj 'it|they'",
   },
   {
     label: 'UI METRIC',
@@ -189,6 +189,7 @@ const METRIC_ORDER = [
   'pronoun_starved_conj',
   'person_whiplash',
   'same_noun_count',
+  'staccato_sents',
   'title_overlap',
   'chars',
 ]

@@ -49,7 +49,7 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build]
 artifacts = [
-    "web/dist/**",
+    "ui/dist/**",
 ]
 
 [tool.hatch.build.targets.wheel]
@@ -63,7 +63,7 @@ packages = ["src/occam"]
 "rules/examples.yaml" = "occam/_bundled/rules/examples.yaml"
 "models" = "occam/_bundled/models"
 "skills" = "occam/_bundled/skills"
-"web/dist" = "occam/_bundled/web/dist"
+"ui/dist" = "occam/_bundled/ui/dist"
 
 [tool.hatch.build.targets.sdist]
 only-include = [
@@ -75,7 +75,7 @@ only-include = [
     "rules/examples.yaml",
     "models",
     "skills",
-    "web/dist",
+    "ui/dist",
     "README.md",
     "LICENSE",
 ]

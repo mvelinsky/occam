@@ -18,8 +18,14 @@ from typing import Any, Callable
 
 import yaml
 
-from occam.dsl import compile_tree_dsl
+from occam.dsl import (
+    EXTENSION_DESCRIPTIONS,
+    HUMAN_ROLE_LEMMAS,
+    SECOND_PERSON_WORDS,
+    compile_tree_dsl,
+)
 from occam.engine import (
+    AfterSpec,
     CompiledCondition,
     CompiledRule,
     OccamEngine,
@@ -28,7 +34,7 @@ from occam.engine import (
     examples_sidecar_for_rule_file,
 )
 from occam.extract import TextSlot, extract_markdown
-from occam.metrics import HUMAN_ROLE_LEMMAS, SECOND_PERSON_WORDS, compute_span_metrics
+from occam.metrics import compute_span_metrics
 
 ChatCallable = Callable[[list[dict[str, str]], float], str]
 
@@ -142,13 +148,19 @@ _METRIC_DEFINITIONS: dict[str, str] = {
         "(e.g. 'Each model produces fewer of them, and they remain harder to spot'), else 0"
     ),
     "person_whiplash": (
-        "1 if the SAME sentence contains BOTH a 3rd-person human role noun "
-        f"(one of: {', '.join(sorted(HUMAN_ROLE_LEMMAS))}) AND a 2nd-person pronoun "
-        f"({', '.join(sorted(SECOND_PERSON_WORDS))}), else 0"
+        "1 if the SAME sentence contains BOTH a referential 3rd-person human role noun "
+        f"(head noun in {', '.join(sorted(HUMAN_ROLE_LEMMAS))}; excluding compound modifiers like "
+        "'user interface'/'operator proposal', inanimate technical nouns like 'spread operator'/"
+        "'code editor'/'user agent', 'your <role>', and developer-vs-end-user 'the user') "
+        f"AND a 2nd-person pronoun ({', '.join(sorted(SECOND_PERSON_WORDS))}), else 0"
     ),
     "same_noun_count": (
         "number of times the exact word 'same' directly modifies a noun in the sentence "
         "(e.g. 'The same input always yields the same output' -> same_noun_count=2)"
+    ),
+    "staccato_sents": (
+        "count of short (1-5 word) verbless period-separated fragments when an entire slot consists of 2+ "
+        "staccato billboard beats with zero finite verbs or imperatives (e.g. 'One platform. Every layer. End to end.' -> staccato_sents=3)"
     ),
     "title_overlap": (
         "number of shared non-stopword content lemmas (nouns, verbs, adjectives) between this UI subtitle "
@@ -216,6 +228,11 @@ def _describe_node_attrs(attrs: dict[str, Any]) -> tuple[str, str | None]:
         parts.append("punctuation token")
     if attrs.get("LIKE_NUM") is True:
         parts.append("number or numeric word")
+
+    if isinstance(attrs.get("_"), dict):
+        for ext_name, ext_val in attrs["_"].items():
+            desc = EXTENSION_DESCRIPTIONS.get(ext_name, ext_name)
+            parts.append(desc if ext_val is True else f"not ({desc})")
 
     if "DEP" in attrs:
         dep_list = _as_list(attrs["DEP"])
@@ -381,12 +398,51 @@ def translate_rule_to_definition(spec: RuleSpec) -> str:
         f"Slot Context: {scope_desc}",
         f"Problem Description: {spec.message}",
     ]
+    if spec.level == "slot":
+        lines.append("Evaluation Unit: entire single-paragraph slot at once (keep all sentences on one line without '\\n').")
+    if spec.min_consecutive >= 2:
+        lines.append(
+            f"Sequence Requirement (min_consecutive={spec.min_consecutive}): `bad` MUST contain AT LEAST "
+            f"{spec.min_consecutive} IMMEDIATELY ADJACENT period-separated sentences on the SAME line "
+            f"(e.g. 'Sentence one. Sentence two.'), and EVERY sentence in that consecutive run must satisfy the conditions below."
+        )
+    if spec.after is not None:
+        lines.append(
+            "Sequence Requirement (`after`): `bad` MUST contain TWO IMMEDIATELY ADJACENT period-separated sentences "
+            "on the SAME line ('Setup sentence. Payoff sentence.'): Sentence #1 MUST satisfy the `after` setup condition "
+            "and Sentence #2 MUST satisfy this rule's main conditions."
+        )
     if spec.fix:
         lines.append(f"Razor Fix Guidance: {spec.fix}")
     if spec.allow:
         lines.append(
             f"Allow-List Exceptions (MUST NOT appear in bad example or rule is suppressed): {', '.join(repr(a) for a in spec.allow)}"
         )
+
+    if isinstance(spec.after, str):
+        lines.append(f"\nPRECEDING SENTENCE #1 (`after`) MUST trigger rule `{spec.after}`.")
+    elif isinstance(spec.after, AfterSpec):
+        lines.append("\nPRECEDING SENTENCE #1 (`after` setup) MUST satisfy:")
+        for idx, cond in enumerate(spec.after.all, start=1):
+            body = (
+                describe_tree_expr(cond.tree, negated=False)
+                if cond.tree is not None
+                else describe_tree_expr(cond.not_tree, negated=True)
+                if cond.not_tree is not None
+                else describe_metric_expr(cond.metric or "")
+            )
+            indented = "\n".join("  " + ln for ln in body.splitlines())
+            lines.append(f"  [After Required #{idx}]\n{indented}")
+        for idx, cond in enumerate(spec.after.any, start=1):
+            body = (
+                describe_tree_expr(cond.tree, negated=False)
+                if cond.tree is not None
+                else describe_tree_expr(cond.not_tree, negated=True)
+                if cond.not_tree is not None
+                else describe_metric_expr(cond.metric or "")
+            )
+            indented = "\n".join("  " + ln for ln in body.splitlines())
+            lines.append(f"  [After Option #{idx}]\n{indented}")
 
     if spec.all:
         lines.append("\nALL of these required conditions MUST hold simultaneously:")
@@ -678,17 +734,33 @@ def _diagnose_bad_miss(
 
     lines: list[str] = []
     referenced_metrics: set[str] = set()
-    for c in [*crule.spec.all, *crule.spec.any]:
+    after_cond_specs = (
+        [*crule.spec.after.all, *crule.spec.after.any]
+        if isinstance(crule.spec.after, AfterSpec)
+        else []
+    )
+    for c in [*crule.spec.all, *crule.spec.any, *after_cond_specs]:
         if c.metric:
             m_names, _ = extract_metric_references(c.metric)
             referenced_metrics.update(m_names)
 
     for slot, doc in zip(bad_slots, docs):
+        is_multi_sent_rule = crule.spec.min_consecutive >= 2 or crule.spec.after is not None
         units = (
             [doc[:]]
-            if crule.spec.level == "slot" or slot.scope.startswith("ui.")
-            else list(doc.sents)
+            if not is_multi_sent_rule and (crule.spec.level == "slot" or slot.scope.startswith("ui."))
+            else [s for s in doc.sents if s.text.strip()]
         )
+        if crule.spec.min_consecutive >= 2 and len(units) < crule.spec.min_consecutive:
+            lines.append(
+                f"  [FAIL] Sequence length: found {len(units)} sentence(s), but `min_consecutive: {crule.spec.min_consecutive}` "
+                f"requires {crule.spec.min_consecutive}+ period-separated sentences on the same line."
+            )
+        if crule.spec.after is not None and len(units) < 2:
+            lines.append(
+                f"  [FAIL] Sequence length: found {len(units)} sentence(s), but `after` requires 2 adjacent "
+                f"period-separated sentences ('Setup sentence. Payoff sentence.') on the same line."
+            )
         for u_idx, unit in enumerate(units, start=1):
             metrics = compute_span_metrics(
                 unit,
@@ -697,6 +769,17 @@ def _diagnose_bad_miss(
                 view_word_counts=v_words,
             )
             lines.append(f"  Unit #{u_idx}: {unit.text.strip()!r}")
+            if crule.after_all_conds or crule.after_any_conds:
+                for cond in crule.after_all_conds:
+                    ok, snip = cond.evaluate(unit, metrics)
+                    mark = "PASS" if ok else "FAIL"
+                    extra = f" (matched {snip!r})" if snip else ""
+                    lines.append(f"    [{mark}] after-required {_describe_single_cond(cond)}{extra}")
+                for cond in crule.after_any_conds:
+                    ok, snip = cond.evaluate(unit, metrics)
+                    mark = "PASS" if ok else "FAIL"
+                    extra = f" (matched {snip!r})" if snip else ""
+                    lines.append(f"    [{mark}] after-option {_describe_single_cond(cond)}{extra}")
             for cond in crule.all_conds:
                 ok, snip = cond.evaluate(unit, metrics)
                 mark = "PASS" if ok else "FAIL"
@@ -975,7 +1058,7 @@ def select_rules_for_synth(
 
 
 def compute_rule_hash(spec: RuleSpec) -> str:
-    payload = {
+    payload: dict[str, Any] = {
         "id": spec.id,
         "scope": list(spec.scope),
         "level": spec.level,
@@ -984,6 +1067,16 @@ def compute_rule_hash(spec: RuleSpec) -> str:
         "any": [{"tree": c.tree, "not_tree": c.not_tree, "metric": c.metric} for c in spec.any],
         "allow": list(spec.allow),
     }
+    if spec.min_consecutive != 1:
+        payload["min_consecutive"] = spec.min_consecutive
+    if spec.after is not None:
+        if isinstance(spec.after, str):
+            payload["after"] = spec.after
+        else:
+            payload["after"] = {
+                "all": [{"tree": c.tree, "not_tree": c.not_tree, "metric": c.metric} for c in spec.after.all],
+                "any": [{"tree": c.tree, "not_tree": c.not_tree, "metric": c.metric} for c in spec.after.any],
+            }
     encoded = json.dumps(payload, sort_keys=True).encode("utf-8")
     return hashlib.sha1(encoded).hexdigest()[:12]
 

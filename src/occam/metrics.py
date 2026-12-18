@@ -1,4 +1,4 @@
-"""Structural sentence/slot metrics and safe boolean metric expression evaluator."""
+"""Pure structural sentence/slot metrics and safe boolean metric expression evaluator."""
 
 from __future__ import annotations
 
@@ -6,26 +6,52 @@ import ast
 from collections import Counter
 from typing import Any
 
+import occam.dsl  # noqa: F401 — registers Token._ semantic/grammar extensions
 
-HUMAN_ROLE_LEMMAS = {
-    "writer",
-    "editor",
-    "author",
-    "reader",
-    "user",
-    "developer",
-    "engineer",
-    "operator",
-    "agent",
-    "customer",
-    "admin",
-    "reviewer",
-    "person",
-    "team",
-}
 
-SECOND_PERSON_WORDS = {"you", "your", "yours", "yourself", "yourselves"}
-EMPTY_ANAPHOR_SUBJECTS = {"ones", "one", "rest", "those", "that", "it", "they", "this"}
+def _compute_staccato_sents(span: Any, word_count: int) -> int:
+    """Count sentences when a whole slot is 2+ short, verbless billboard fragments."""
+    if word_count > 20 or "." not in span.text:
+        return 0
+
+    sents = [s for s in span.sents if any(not t.is_punct and not t.is_space for t in s)]
+    if len(sents) < 2:
+        return 0
+
+    sent_words: list[list[Any]] = []
+    for idx, sent in enumerate(sents):
+        txt = sent.text.strip()
+        if idx < len(sents) - 1:
+            if not txt.endswith("."):
+                return 0
+        elif txt[-1] in {"?", ":", ";", "!"}:
+            return 0
+
+        w = [t for t in sent if not t.is_punct and not t.is_space]
+        if not (1 <= len(w) <= 5):
+            return 0
+        if any(t.pos_ in {"VERB", "AUX"} and t.tag_ in {"VBD", "VBP", "VBZ", "MD"} for t in w):
+            return 0
+        if sent.root.pos_ in {"VERB", "AUX"} and sent.root.tag_ == "VB":
+            return 0
+        if w[-1].like_num or (len(w) == 1 and any(ch.isdigit() for ch in w[0].text)):
+            return 0
+        sent_words.append(w)
+
+    if len(sent_words) >= 3:
+        return len(sent_words) if sum(1 for w in sent_words if len(w) >= 2) >= 2 else 0
+
+    w1, w2 = sent_words
+    if len(w1) < 2 or len(w2) < 2:
+        return 0
+    lead1, lead2 = w1[0], w2[0]
+    has_slogan_lead = bool(lead1._.is_slogan_lead or lead2._.is_slogan_lead)
+    has_parallel_lead = (
+        lead1.lower_ == lead2.lower_
+        or (lead1.pos_ == lead2.pos_ and lead1.pos_ in {"DET", "NUM", "ADP", "ADJ"})
+        or (lead1.tag_ == lead2.tag_ == "VBN")
+    )
+    return 2 if (has_slogan_lead or has_parallel_lead) else 0
 
 
 def _subtree_depth(token: Any) -> int:
@@ -45,14 +71,7 @@ def compute_span_metrics(
     words = [t for t in span if not t.is_punct and not t.is_space]
     word_count = len(words)
 
-    # Finite clause heads (exclude auxiliaries attached to a main verb)
-    finite_heads = [
-        t
-        for t in words
-        if t.pos_ in {"VERB", "AUX"}
-        and t.tag_ in {"VBD", "VBP", "VBZ", "MD"}
-        and t.dep_ not in {"aux", "auxpass"}
-    ]
+    finite_heads = [t for t in words if t._.is_clause_head]
 
     root_tok = span.root
     coord_clauses = 1 if root_tok.tag_ in {"VBD", "VBP", "VBZ", "MD"} else 0
@@ -60,39 +79,18 @@ def compute_span_metrics(
     pronoun_starved_conj = 0
 
     for tok in words:
-        if (
-            tok.dep_ == "conj"
-            and tok.head in finite_heads
-            and tok.tag_ in {"VBD", "VBP", "VBZ", "MD"}
-        ):
-            # Count as independent coordinated clause if it has its own subject or coordinating conjunction
+        if tok.dep_ == "conj" and tok.head in finite_heads and tok._.is_clause_head:
             subj_children = [c for c in tok.children if c.dep_ in {"nsubj", "nsubjpass", "expl"}]
             if subj_children:
                 coord_clauses += 1
-                subj = subj_children[0]
-                subj_nouns = [
-                    st for st in subj.subtree if st.pos_ in {"NOUN", "PROPN"} and st.lower_ not in EMPTY_ANAPHOR_SUBJECTS
-                ]
-                if subj.lower_ in EMPTY_ANAPHOR_SUBJECTS or (subj.pos_ == "PRON" and not subj_nouns):
+                if subj_children[0]._.is_anaphor_subject:
                     anaphor_subject_conj = 1
-                    # Check if rest of coordinated verb phrase has concrete object nouns
-                    own_tokens = [
-                        ct
-                        for ct in tok.subtree
-                        if ct.i >= subj.left_edge.i
-                        and not any(anc.dep_ == "conj" and anc != tok and anc.head == tok for anc in ct.ancestors)
-                    ]
-                    concrete_nouns = [
-                        ct
-                        for ct in own_tokens
-                        if ct.pos_ in {"NOUN", "PROPN"} and ct.lower_ not in EMPTY_ANAPHOR_SUBJECTS | {"eye", "hand"}
-                    ]
-                    if len(concrete_nouns) == 0:
+                    if tok._.is_noun_starved_verb:
                         pronoun_starved_conj = 1
 
     subord_clauses = sum(1 for t in words if t.dep_ in {"advcl", "relcl", "ccomp"})
 
-    # Tricolons: flat (A -> conj B, A -> conj C) OR chained (A -> conj B -> conj C) with 'and'/'or'
+    # Tricolons: flat (A -> conj B, A -> conj C) OR chained (A -> conj B -> conj C) with 'cc'
     tricolons = 0
     for tok in words:
         if tok.dep_ == "conj":
@@ -120,9 +118,19 @@ def compute_span_metrics(
         after_tokens = [t for t in span if t.i > first_colon and not t.is_space]
         after_words = [t for t in after_tokens if not t.is_punct]
         colon_list_words = len(after_words)
-        # Count top-level commas outside quotes/parens after ':' plus 'and'/'or'
-        commas_after = sum(1 for t in after_tokens if t.text == ",")
-        has_coord_after = any(t.lower_ in {"and", "or"} and t.pos_ == "CCONJ" for t in after_words)
+        depth = 0
+        commas_after = 0
+        has_coord_after = False
+        for t in after_tokens:
+            if t.text in {"(", "[", "{"}:
+                depth += 1
+            elif t.text in {")", "]", "}"}:
+                depth = max(0, depth - 1)
+            elif depth == 0:
+                if t.text == ",":
+                    commas_after += 1
+                elif t.pos_ == "CCONJ":
+                    has_coord_after = True
         if commas_after >= 2 and has_coord_after:
             colon_list_items = commas_after + 1
 
@@ -143,12 +151,10 @@ def compute_span_metrics(
             root_index = idx_w
             break
 
-    # Person whiplash: 3rd-person role noun + 2nd-person pronoun in same sentence
-    has_third_role = any(t.lemma_.lower() in HUMAN_ROLE_LEMMAS and t.pos_ == "NOUN" for t in words)
-    has_second_person = any(t.lower_ in SECOND_PERSON_WORDS for t in words)
+    has_third_role = any(t._.is_human_role for t in words)
+    has_second_person = any(t._.is_second_person for t in words)
     person_whiplash = 1 if (has_third_role and has_second_person) else 0
 
-    # Duplicate 'same <noun>' pattern ("The same text always gets the same findings")
     same_noun_count = sum(
         1
         for t in words
@@ -192,6 +198,7 @@ def compute_span_metrics(
         "pronoun_starved_conj": pronoun_starved_conj,
         "person_whiplash": person_whiplash,
         "same_noun_count": same_noun_count,
+        "staccato_sents": _compute_staccato_sents(span, word_count),
         "title_overlap": title_overlap,
         "_view_lemmas": view_lemma_counts or Counter(),  # type: ignore[dict-item]
         "_view_words": view_word_counts or Counter(),  # type: ignore[dict-item]

@@ -78,9 +78,16 @@ const applies = (r: Rule) => !props.parser || r.parsers.includes(props.parser)
           <p v-if="r.fix" class="text-[12.5px] leading-relaxed text-zinc-200"><span class="text-good/80">→</span> {{ r.fix }}</p>
           <ExampleDiff v-for="(ex, k) in r.examples" :key="k" :example="ex" />
           <div class="space-y-1 font-mono text-[11px] text-zinc-500">
+            <div v-if="r.after_rule_id" class="break-all">
+              <span class="text-zinc-700">after</span> {{ r.after_rule_id }}
+            </div>
             <div v-for="(c, k) in r.conditions" :key="k" class="break-all">
               <span class="text-zinc-700">{{ c.group }}</span> {{ c.kind === 'not_tree' ? 'not ' : '' }}{{ c.expr }}
             </div>
+            <div v-if="r.min_consecutive && r.min_consecutive >= 2" class="text-zinc-700">
+              min_consecutive {{ r.min_consecutive }}
+            </div>
+            <div v-if="r.level === 'slot'" class="text-zinc-700">level slot</div>
             <div class="text-zinc-700">scope {{ r.scope.join(', ') }}</div>
           </div>
         </div>

@@ -93,7 +93,7 @@ function activate(key: string, from: 'editor' | 'panel' | 'keys') {
 
 function inspectFinding(f: Finding) {
   const rule = o.rulesById.value.get(f.rule_id)
-  const firstTree = rule?.conditions.find((c) => c.kind === 'tree')?.expr ?? ''
+  const firstTree = rule?.conditions.find((c) => c.kind === 'tree' && c.group !== 'after')?.expr ?? rule?.conditions.find((c) => c.kind === 'tree')?.expr ?? ''
   tab.value = 'explain'
   nextTick(() => explainRef.value?.inspect(f.context_text, firstTree))
 }
@@ -345,7 +345,7 @@ function compactTree(exp: Explanation): { guide: string; tok: Token; evidence: b
             :class="{ 'is-on': sideTab === 'rules' }"
             @click="sideTab = 'rules'"
           >
-            RULES <span>{{ o.rules.value.length || 35 }}</span>
+            RULES <span>{{ o.rules.value.length || 40 }}</span>
           </button>
 
           <div v-if="sideTab === 'findings'" class="pg-sev-filters">
@@ -440,7 +440,7 @@ function compactTree(exp: Explanation): { guide: string; tok: Token; evidence: b
                           :class="{ 'is-pass': c.passed }"
                         >
                           <span>{{ c.passed ? '■' : '□' }}</span>
-                          <code>{{ c.kind === 'not_tree' ? 'not ' : '' }}{{ c.expr }}</code>
+                          <code>{{ c.group === 'after' ? 'after: ' : '' }}{{ c.kind === 'not_tree' ? 'not ' : '' }}{{ c.expr }}</code>
                         </div>
                       </div>
 
@@ -506,6 +506,12 @@ function compactTree(exp: Explanation): { guide: string; tok: Token; evidence: b
                 <div v-if="openRuleId === r.id" class="pg-rule-expanded">
                   <p>{{ r.message }}</p>
                   <p v-if="r.fix" class="pg-detail-fix">RAZOR: {{ r.fix }}</p>
+                  <div v-if="r.min_consecutive && r.min_consecutive >= 2" class="pg-rule-cond">
+                    <code>[sequence] min_consecutive: {{ r.min_consecutive }}</code>
+                  </div>
+                  <div v-if="r.after_rule_id" class="pg-rule-cond">
+                    <code>[after] {{ r.after_rule_id }}</code>
+                  </div>
                   <div v-for="(c, ck) in r.conditions" :key="ck" class="pg-rule-cond">
                     <code>[{{ c.group }}] {{ c.kind === 'not_tree' ? 'not ' : '' }}{{ c.expr }}</code>
                   </div>

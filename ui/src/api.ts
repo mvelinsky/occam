@@ -47,7 +47,7 @@ export interface Token {
 }
 
 export interface Condition {
-  group: 'all' | 'any'
+  group: 'all' | 'any' | 'after'
   kind: 'tree' | 'not_tree' | 'metric'
   expr: string
   passed?: boolean
@@ -78,6 +78,9 @@ export interface Rule {
   severity: Severity
   scope: string[]
   level: 'sentence' | 'slot'
+  min_consecutive?: number
+  after_rule_id?: string | null
+  once_per_file?: boolean
   message: string
   fix: string | null
   examples: Example[]

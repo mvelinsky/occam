@@ -1,4 +1,4 @@
-"""Occam playground (`occam ui`): JSON API over the engine for pasted text, plus the built Vue app in `web/`."""
+"""Occam playground (`occam ui`): JSON API over the engine for pasted text, plus the built Vue app in `ui/`."""
 
 from __future__ import annotations
 
@@ -31,8 +31,8 @@ from occam.extract import (
 from occam.metrics import compute_span_metrics
 
 ROOT = occam_root_dir()
-WEB = ROOT / "web"
-DIST = WEB / "dist"
+UI_DIR = ROOT / "ui"
+DIST = UI_DIR / "dist"
 
 MODES = ("markdown", "typst", "ui")
 FILE_LABELS = {"markdown": "playground.md", "typst": "playground.typ", "ui": "playground.tsx"}
@@ -159,7 +159,11 @@ def _metric_names(expr: str) -> list[str]:
 
 def _conditions(rule: CompiledRule) -> list[dict[str, Any]]:
     out = []
-    for group, conds in (("all", rule.all_conds), ("any", rule.any_conds)):
+    for group, conds in (
+        ("after", [*rule.after_all_conds, *rule.after_any_conds]),
+        ("all", rule.all_conds),
+        ("any", rule.any_conds),
+    ):
         for c in conds:
             spec = c.spec
             kind = "tree" if spec.tree is not None else "not_tree" if spec.not_tree is not None else "metric"
@@ -204,6 +208,9 @@ class Playground:
                         "severity": s.severity,
                         "scope": s.scope,
                         "level": s.level,
+                        "min_consecutive": s.min_consecutive,
+                        "after_rule_id": r.after_rule_id,
+                        "once_per_file": s.once_per_file,
                         "message": s.message,
                         "fix": s.fix,
                         "examples": [ex.to_brief_dict() for ex in s.examples],
@@ -333,29 +340,73 @@ class Playground:
             conditions: list[dict[str, Any]] = []
             rule = self._find_rule(rule_id) if rule_id else None
             if rule is not None:
-                for group, conds in (("all", rule.all_conds), ("any", rule.any_conds)):
-                    for c in conds:
-                        spec = c.spec
-                        entry: dict[str, Any] = {"group": group}
-                        if c.matcher is not None:
-                            matches = c.matcher(doc)
-                            ids = sorted(set(matches[0][1])) if matches else []
-                            entry.update(
-                                kind="not_tree" if c.negated else "tree",
-                                expr=spec.not_tree if c.negated else spec.tree,
-                                passed=(not matches) if c.negated else bool(matches),
-                                tokens=[] if c.negated else ids,
-                            )
-                        else:
-                            names = _metric_names(spec.metric or "")
-                            passed, _ = c.evaluate(span, metrics)
-                            entry.update(
-                                kind="metric",
-                                expr=spec.metric,
-                                passed=passed,
-                                values={n: metrics[n] for n in names if n in metrics and not n.startswith("_")},
-                            )
-                        conditions.append(entry)
+                doc_sents = [s for s in doc.sents if any(not t.is_space for t in s)]
+
+                def _eval_cond_on_span(c: Any, target_span: Any, group_name: str) -> dict[str, Any]:
+                    spec = c.spec
+                    entry: dict[str, Any] = {"group": group_name}
+                    s_doc = target_span.as_doc()
+                    t_metrics = compute_span_metrics(target_span, paired_title_doc=title_doc)
+                    if c.matcher is not None:
+                        matches = c.matcher(s_doc)
+                        ids = sorted({target_span.start + idx for _, m_ids in matches for idx in m_ids})
+                        entry.update(
+                            kind="not_tree" if c.negated else "tree",
+                            expr=spec.not_tree if c.negated else spec.tree,
+                            passed=(not matches) if c.negated else bool(matches),
+                            tokens=[] if c.negated else ids,
+                        )
+                    else:
+                        names = _metric_names(spec.metric or "")
+                        passed, _ = c.evaluate(target_span, t_metrics)
+                        entry.update(
+                            kind="metric",
+                            expr=spec.metric,
+                            passed=passed,
+                            values={n: t_metrics[n] for n in names if n in t_metrics and not n.startswith("_")},
+                        )
+                    return entry
+
+                if rule.spec.after is not None and len(doc_sents) >= 2:
+                    prev_span, curr_span = doc_sents[-2], doc_sents[-1]
+                    after_conds = [*rule.after_all_conds, *rule.after_any_conds]
+                    if rule.after_rule_id is not None:
+                        ref_rule = self._find_rule(rule.after_rule_id)
+                        if ref_rule is not None:
+                            after_conds = [*ref_rule.all_conds, *ref_rule.any_conds]
+                    for c in after_conds:
+                        conditions.append(_eval_cond_on_span(c, prev_span, "after"))
+                    for group, conds in (("all", rule.all_conds), ("any", rule.any_conds)):
+                        for c in conds:
+                            conditions.append(_eval_cond_on_span(c, curr_span, group))
+                elif rule.spec.min_consecutive >= 2 and len(doc_sents) >= 2:
+                    for group, conds in (("all", rule.all_conds), ("any", rule.any_conds)):
+                        for c in conds:
+                            per_sent = [_eval_cond_on_span(c, s, group) for s in doc_sents]
+                            max_run = cur_run = 0
+                            for item in per_sent:
+                                cur_run = cur_run + 1 if item["passed"] else 0
+                                max_run = max(max_run, cur_run)
+                            passed_run = max_run >= rule.spec.min_consecutive
+                            chosen = next((it for it in per_sent if it["passed"]), per_sent[0])
+                            merged_entry: dict[str, Any] = {
+                                "group": group,
+                                "kind": chosen["kind"],
+                                "expr": chosen["expr"],
+                                "passed": passed_run,
+                            }
+                            if chosen["kind"] in {"tree", "not_tree"}:
+                                all_toks = sorted(
+                                    {t for it in per_sent if it["passed"] for t in it.get("tokens", [])}
+                                )
+                                merged_entry["tokens"] = [] if chosen["kind"] == "not_tree" else all_toks
+                            elif "values" in chosen:
+                                merged_entry["values"] = chosen["values"]
+                            conditions.append(merged_entry)
+                else:
+                    for group, conds in (("all", rule.all_conds), ("any", rule.any_conds)):
+                        for c in conds:
+                            conditions.append(_eval_cond_on_span(c, span, group))
 
             sentences: list[dict[str, Any]] = []
             for sent in doc.sents:
@@ -468,7 +519,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _static(self, path: str) -> None:
         if not DIST.is_dir():
-            msg = b"Frontend not built. Run `npm install && npm run build` in web/ and reload."
+            msg = b"Frontend not built. Run `npm install && npm run build` in ui/ and reload."
             return self._send(200, msg, "text/plain; charset=utf-8")
         dist_root = DIST.resolve()
         target = (dist_root / path.lstrip("/")).resolve()
@@ -483,25 +534,25 @@ def _frontend_stale() -> bool:
     if not index.is_file():
         return True
     built = index.stat().st_mtime
-    sources = [WEB / "index.html", WEB / "package.json", WEB / "vite.config.ts", *(WEB / "src").rglob("*")]
+    sources = [UI_DIR / "index.html", UI_DIR / "package.json", UI_DIR / "vite.config.ts", *(UI_DIR / "src").rglob("*")]
     return any(p.is_file() and p.stat().st_mtime > built for p in sources)
 
 
 def build_frontend(log: Any = print) -> None:
-    """Build `web/dist` with npm when it is missing or older than its sources."""
+    """Build `ui/dist` with npm when it is missing or older than its sources."""
     if not _frontend_stale():
         return
     npm = shutil.which("npm")
     if npm is None:
         if (DIST / "index.html").is_file():
-            log("npm not found; serving the existing (stale) web/dist build")
+            log("npm not found; serving the existing (stale) ui/dist build")
             return
-        raise RuntimeError("web/dist is not built and npm is not on PATH (needs Node.js)")
-    if not (WEB / "node_modules").is_dir():
+        raise RuntimeError("ui/dist is not built and npm is not on PATH (needs Node.js)")
+    if not (UI_DIR / "node_modules").is_dir():
         log("installing frontend dependencies (first run)…")
-        subprocess.run([npm, "install", "--no-fund", "--no-audit"], cwd=WEB, check=True)
+        subprocess.run([npm, "install", "--no-fund", "--no-audit"], cwd=UI_DIR, check=True)
     log("building frontend…")
-    subprocess.run([npm, "run", "build"], cwd=WEB, check=True, stdout=subprocess.DEVNULL)
+    subprocess.run([npm, "run", "build"], cwd=UI_DIR, check=True, stdout=subprocess.DEVNULL)
 
 
 def serve(

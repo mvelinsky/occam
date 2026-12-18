@@ -1,0 +1,171 @@
+<!--
+  Source: Backbone.js 1.4.0 (index.html + examples/todos/index.html)
+  Repository: https://github.com/jashkenas/backbone
+  Ref: 1.4.0 (afbb6ee, 2019-02-19)
+  License: MIT
+  Note: Modified from the original work (instrumented leaf UI elements with
+  `data-occam` slot attributes for Occam UI microcopy regression testing; inline
+  styles, scripts, and long prose sections omitted as prose is covered in
+  `backbone-1.4.0.md`).
+
+  Copyright (c) 2010-2019 Jeremy Ashkenas, DocumentCloud
+
+  Permission is hereby granted, free of charge, to any person
+  obtaining a copy of this software and associated documentation
+  files (the "Software"), to deal in the Software without
+  restriction, including without limitation the rights to use,
+  copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the
+  Software is furnished to do so, subject to the following
+  conditions:
+
+  The above copyright notice and this permission notice shall be
+  included in all copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+  EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES
+  OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+  NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT
+  HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+  WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+  FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
+  OTHER DEALINGS IN THE SOFTWARE.
+-->
+<!DOCTYPE HTML>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Backbone.js</title>
+</head>
+<body>
+
+  <div id="sidebar" class="interface">
+    <a class="toc_title" href="#">
+      Backbone.js <span class="version" data-occam="badge">1.4.0</span>
+    </a>
+    <ul class="toc_section">
+      <li>&raquo; <a href="http://github.com/jashkenas/backbone">GitHub Repository</a></li>
+      <li>&raquo; <a href="docs/backbone.html">Annotated Source</a></li>
+    </ul>
+
+    <input id="function_filter" placeholder="Filter" type="text" autofocus />
+
+    <div class="searchable_section">
+      <a class="toc_title" data-occam="title" href="#Getting-started">Getting Started</a>
+      <ul class="toc_section">
+        <li data-name="Introduction">- <a href="#Getting-started">Introduction</a></li>
+        <li data-name="Models and Views">– <a href="#Model-View-separation">Models and Views</a></li>
+        <li data-name="Collections">– <a href="#Model-Collections">Collections</a></li>
+        <li data-name="API Integration">– <a href="#API-integration">API Integration</a></li>
+        <li data-name="Rendering">– <a href="#View-rendering">Rendering</a></li>
+        <li data-name="Routing">– <a href="#Routing">Routing</a></li>
+      </ul>
+    </div>
+
+    <div class="searchable_section">
+      <a class="toc_title" data-occam="title" href="#Events">Events</a>
+      <ul class="toc_section">
+        <li data-name="Catalog of Built-in Events">- <a href="#Events-catalog"><b data-occam="title">Catalog of Built-in Events</b></a></li>
+      </ul>
+    </div>
+
+    <div class="searchable_section">
+      <a class="toc_title" data-occam="title" href="#Model">Model</a>
+      <ul class="toc_section">
+        <li data-name="Underscore Methods">– <a href="#Model-Underscore-Methods"><b data-occam="stat">9 Underscore methods</b></a></li>
+      </ul>
+    </div>
+
+    <div class="searchable_section">
+      <a class="toc_title" data-occam="title" href="#Collection">Collection</a>
+      <ul class="toc_section">
+        <li data-name="Underscore Methods">– <a href="#Collection-Underscore-Methods"><b data-occam="stat">46 Underscore methods</b></a></li>
+      </ul>
+    </div>
+
+    <div class="searchable_section">
+      <a class="toc_title" data-occam="title" href="#Router">Router</a>
+    </div>
+
+    <div class="searchable_section">
+      <a class="toc_title" data-occam="title" href="#History">History</a>
+    </div>
+
+    <div class="searchable_section">
+      <a class="toc_title" data-occam="title" href="#Sync">Sync</a>
+    </div>
+
+    <div class="searchable_section">
+      <a class="toc_title" data-occam="title" href="#faq">F.A.Q.</a>
+    </div>
+
+    <div class="searchable_section">
+      <a class="toc_title" data-occam="title" href="#changelog">Change Log</a>
+    </div>
+  </div>
+
+  <div class="container">
+    <h2 id="downloads" data-occam="title">Downloads &amp; Dependencies</h2>
+    <p class="interface" data-occam="hint">Right-click, and use "Save As"</p>
+
+    <table>
+      <tr>
+        <td><a class="punch" data-occam="title" href="backbone.js">Development Version (1.4.0)</a></td>
+        <td class="text"><i data-occam="subtitle">72kb, Full source, tons of comments</i></td>
+      </tr>
+      <tr>
+        <td><a class="punch" data-occam="title" href="backbone-min.js">Production Version (1.4.0)</a></td>
+        <td class="text">
+          <i data-occam="subtitle">7.9kb, Packed and gzipped</i><br />
+          <small data-occam="caption">(<a href="backbone-min.map">Source Map</a>)</small>
+        </td>
+      </tr>
+      <tr>
+        <td><a class="punch" data-occam="title" href="https://raw.github.com/jashkenas/backbone/master/backbone.js">Edge Version (master)</a></td>
+        <td><i data-occam="description">Unreleased snapshot</i></td>
+      </tr>
+    </table>
+
+    <p data-occam="hint">Click the play button to execute runnable code examples.</p>
+
+    <h2 id="Getting-started" data-occam="title">Getting Started</h2>
+    <h2 id="Model-View-separation" data-occam="title">Models and Views</h2>
+    <h2 id="Model-Collections" data-occam="title">Collections</h2>
+    <h2 id="API-integration" data-occam="title">API Integration</h2>
+    <h2 id="View-rendering" data-occam="title">View Rendering</h2>
+    <h2 id="Routing" data-occam="title">Routing with URLs</h2>
+    <h2 id="Events" data-occam="title">Backbone.Events</h2>
+    <h2 id="Model" data-occam="title">Backbone.Model</h2>
+    <h2 id="Collection" data-occam="title">Backbone.Collection</h2>
+    <h2 id="Router" data-occam="title">Backbone.Router</h2>
+    <h2 id="History" data-occam="title">Backbone.history</h2>
+    <h2 id="Sync" data-occam="title">Backbone.sync</h2>
+    <h2 id="View" data-occam="title">Backbone.View</h2>
+    <h2 id="Utility" data-occam="title">Utility</h2>
+  </div>
+
+  <!-- Backbone.js Official TodoMVC Example UI (examples/todos/index.html) -->
+  <div id="todoapp">
+    <header>
+      <h1 data-occam="title">Todos</h1>
+      <input id="new-todo" type="text" placeholder="What needs to be done?" />
+    </header>
+
+    <section id="main">
+      <input id="toggle-all" type="checkbox" />
+      <label for="toggle-all" data-occam="hint">Mark all as complete</label>
+      <ul id="todo-list"></ul>
+    </section>
+
+    <footer>
+      <a id="clear-completed" data-occam="hint">Clear completed</a>
+      <div id="todo-count" data-occam="kpi">0 remaining items</div>
+    </footer>
+  </div>
+
+  <div id="instructions" data-occam="hint">
+    Double-click to edit a todo.
+  </div>
+
+</body>
+</html>

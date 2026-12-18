@@ -77,7 +77,7 @@ const summary = computed(() => {
       <div
         v-for="(c, k) in explanation.conditions"
         :key="k"
-        class="grid grid-cols-[2.25rem_1fr] gap-x-2 text-[12px]"
+        class="grid grid-cols-[2.75rem_1fr] gap-x-2 text-[12px]"
       >
         <span class="pt-px font-mono text-[10px] tracking-wider text-zinc-600 uppercase">
           {{ k === 0 || explanation.conditions[k - 1].group !== c.group ? c.group : '' }}

@@ -136,7 +136,7 @@ defineExpose({ jumpToPattern })
     <div class="sec-head">
       <div class="sec-eyebrow">
         <span class="sec-num">03</span>
-        <span class="sec-label">35 Syntax Patterns</span>
+        <span class="sec-label">{{ SYNTAX_PATTERNS.length }} Syntax Patterns</span>
       </div>
       <NuxtLink to="/playground" class="sec-link">Open WASM Playground →</NuxtLink>
     </div>
@@ -225,7 +225,17 @@ defineExpose({ jumpToPattern })
       <!-- Compiled DSL + terse rule spec -->
       <div class="atlas-dsl">
         <div v-for="(c, idx) in active.conditions" :key="idx" class="atlas-cond">
-          <span class="atlas-cond-kind">{{ c.kind === 'metric' ? 'METRIC' : c.kind === 'not_tree' ? 'NOT' : 'TREE' }}</span>
+          <span class="atlas-cond-kind">{{
+            c.group === 'after'
+              ? c.kind === 'not_tree'
+                ? 'AFTER NOT'
+                : 'AFTER'
+              : c.kind === 'metric'
+                ? 'METRIC'
+                : c.kind === 'not_tree'
+                  ? 'NOT'
+                  : 'TREE'
+          }}</span>
           <code class="atlas-cond-expr">{{ c.expr }}</code>
           <span v-if="c.values" class="atlas-cond-vals">{{ formatValues(c.values) }}</span>
         </div>
@@ -233,14 +243,16 @@ defineExpose({ jumpToPattern })
         <div class="atlas-meta-foot">
           <span>{{ active.message }}</span>
           <span class="atlas-scopes">
+            <code v-if="active.minConsecutive && active.minConsecutive >= 2">×{{ active.minConsecutive }} consecutive</code>
+            <code v-if="active.level === 'slot'">slot-level</code>
             <code v-for="s in active.scope" :key="s">{{ s }}</code>
           </span>
         </div>
       </div>
     </div>
 
-    <!-- Full-width 4-column matrix of all 35 patterns (zero inner scrollbars!) -->
-    <div class="atlas-matrix" role="listbox" aria-label="35 AI syntax patterns">
+    <!-- Full-width 4-column matrix of all syntax patterns (zero inner scrollbars!) -->
+    <div class="atlas-matrix" role="listbox" :aria-label="`${SYNTAX_PATTERNS.length} AI syntax patterns`">
       <button
         v-for="p in filtered"
         :key="p.id"

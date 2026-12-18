@@ -3,6 +3,7 @@
 import type { Token } from './occam-types'
 
 export interface PatternCondition {
+  group?: 'all' | 'any' | 'after'
   kind: 'tree' | 'not_tree' | 'metric'
   expr: string
   values?: Record<string, number>
@@ -13,6 +14,8 @@ export interface SyntaxPattern {
   pack: 'prose' | 'ui' | 'typst'
   severity: 'error' | 'warning' | 'info'
   scope: string[]
+  level?: 'sentence' | 'slot'
+  minConsecutive?: number
   message: string
   fix: string
   bad: string
@@ -819,7 +822,8 @@ export const SYNTAX_PATTERNS: SyntaxPattern[] = [
       9,
       10,
       11,
-      13
+      13,
+      16
     ],
     "conditions": [
       {
@@ -2554,7 +2558,7 @@ export const SYNTAX_PATTERNS: SyntaxPattern[] = [
     "fix": "Address the reader as 'you' from the start and cut the job-title roll call.",
     "bad": "When you configure the API gateway, an admin must verify that each route has a valid timeout setting before deploying to production.",
     "good": "Configure the API gateway, then verify each route has a valid timeout setting before deploying to production.",
-    "matchedText": "When you configure the API gateway, an admin must verify that each route has a valid timeout setting before deploying to production.",
+    "matchedText": "you … admin",
     "tokens": [
       {
         "i": 0,
@@ -2821,14 +2825,14 @@ export const SYNTAX_PATTERNS: SyntaxPattern[] = [
         "aliases": []
       }
     ],
-    "matchedTokens": [],
+    "matchedTokens": [
+      1,
+      8
+    ],
     "conditions": [
       {
-        "kind": "metric",
-        "expr": "person_whiplash == 1",
-        "values": {
-          "person_whiplash": 1
-        }
+        "kind": "tree",
+        "expr": "second_person .. human_role"
       }
     ]
   },
@@ -3902,7 +3906,8 @@ export const SYNTAX_PATTERNS: SyntaxPattern[] = [
       0,
       2,
       3,
-      4
+      4,
+      5
     ],
     "conditions": [
       {
@@ -5337,6 +5342,709 @@ export const SYNTAX_PATTERNS: SyntaxPattern[] = [
     ]
   },
   {
+    "id": "prose.staccato-slogan",
+    "pack": "prose",
+    "severity": "warning",
+    "scope": [
+      "prose.*",
+      "ui.title",
+      "ui.heading",
+      "ui.subtitle",
+      "ui.caption",
+      "ui.description",
+      "ui.card"
+    ],
+    "message": "Keynote staccato slogan ('One platform. Every layer. End to end.') chops verbless ad fragments with periods instead of stating one claim.",
+    "fix": "Combine into one concrete sentence with a finite verb, or collapse to a single noun phrase.",
+    "bad": "One platform. Every layer. End to end.",
+    "good": "Our unified platform delivers consistent performance across every architectural layer.",
+    "matchedText": "One platform. Every layer. End to end.",
+    "level": "slot",
+    "tokens": [
+      {
+        "i": 0,
+        "text": "One",
+        "ws": " ",
+        "lemma": "one",
+        "pos": "NUM",
+        "tag": "CD",
+        "dep": "nummod",
+        "head": 1,
+        "aliases": []
+      },
+      {
+        "i": 1,
+        "text": "platform",
+        "ws": "",
+        "lemma": "platform",
+        "pos": "NOUN",
+        "tag": "NN",
+        "dep": "ROOT",
+        "head": 1,
+        "aliases": []
+      },
+      {
+        "i": 2,
+        "text": ".",
+        "ws": " ",
+        "lemma": ".",
+        "pos": "PUNCT",
+        "tag": ".",
+        "dep": "punct",
+        "head": 1,
+        "aliases": []
+      },
+      {
+        "i": 3,
+        "text": "Every",
+        "ws": " ",
+        "lemma": "every",
+        "pos": "DET",
+        "tag": "DT",
+        "dep": "det",
+        "head": 4,
+        "aliases": []
+      },
+      {
+        "i": 4,
+        "text": "layer",
+        "ws": "",
+        "lemma": "layer",
+        "pos": "NOUN",
+        "tag": "NN",
+        "dep": "ROOT",
+        "head": 4,
+        "aliases": []
+      },
+      {
+        "i": 5,
+        "text": ".",
+        "ws": " ",
+        "lemma": ".",
+        "pos": "PUNCT",
+        "tag": ".",
+        "dep": "punct",
+        "head": 4,
+        "aliases": []
+      },
+      {
+        "i": 6,
+        "text": "End",
+        "ws": " ",
+        "lemma": "end",
+        "pos": "NOUN",
+        "tag": "NN",
+        "dep": "ROOT",
+        "head": 6,
+        "aliases": []
+      },
+      {
+        "i": 7,
+        "text": "to",
+        "ws": " ",
+        "lemma": "to",
+        "pos": "PART",
+        "tag": "TO",
+        "dep": "aux",
+        "head": 8,
+        "aliases": []
+      },
+      {
+        "i": 8,
+        "text": "end",
+        "ws": "",
+        "lemma": "end",
+        "pos": "VERB",
+        "tag": "VB",
+        "dep": "xcomp",
+        "head": 6,
+        "aliases": []
+      },
+      {
+        "i": 9,
+        "text": ".",
+        "ws": "",
+        "lemma": ".",
+        "pos": "PUNCT",
+        "tag": ".",
+        "dep": "punct",
+        "head": 6,
+        "aliases": []
+      }
+    ],
+    "matchedTokens": [],
+    "conditions": [
+      {
+        "kind": "metric",
+        "expr": "staccato_sents >= 2",
+        "values": {
+          "staccato_sents": 3
+        }
+      }
+    ]
+  },
+  {
+    "id": "prose.copula-drop-slogan",
+    "pack": "prose",
+    "severity": "warning",
+    "scope": [
+      "prose.*",
+      "ui.title",
+      "ui.heading",
+      "ui.subtitle",
+      "ui.caption",
+      "ui.description",
+      "ui.card"
+    ],
+    "message": "Copula-dropped billboard fragment ('Every process visible.', 'Every rule auditable.', 'All traffic encrypted.') deletes 'is/are' for ad-copy gravitas.",
+    "fix": "Restore the finite verb in a complete sentence ('Every process is visible and every rule is auditable.') or use a pre-nominal modifier.",
+    "bad": "Every process visible and every rule auditable",
+    "good": "Every process is visible and every rule is auditable",
+    "matchedText": "Every process visible",
+    "tokens": [
+      {
+        "i": 0,
+        "text": "Every",
+        "ws": " ",
+        "lemma": "every",
+        "pos": "DET",
+        "tag": "DT",
+        "dep": "det",
+        "head": 1,
+        "aliases": []
+      },
+      {
+        "i": 1,
+        "text": "process",
+        "ws": " ",
+        "lemma": "process",
+        "pos": "NOUN",
+        "tag": "NN",
+        "dep": "nsubj",
+        "head": 2,
+        "aliases": []
+      },
+      {
+        "i": 2,
+        "text": "visible",
+        "ws": " ",
+        "lemma": "visible",
+        "pos": "ADJ",
+        "tag": "JJ",
+        "dep": "ROOT",
+        "head": 2,
+        "aliases": []
+      },
+      {
+        "i": 3,
+        "text": "and",
+        "ws": " ",
+        "lemma": "and",
+        "pos": "CCONJ",
+        "tag": "CC",
+        "dep": "cc",
+        "head": 2,
+        "aliases": []
+      },
+      {
+        "i": 4,
+        "text": "every",
+        "ws": " ",
+        "lemma": "every",
+        "pos": "DET",
+        "tag": "DT",
+        "dep": "det",
+        "head": 5,
+        "aliases": []
+      },
+      {
+        "i": 5,
+        "text": "rule",
+        "ws": " ",
+        "lemma": "rule",
+        "pos": "NOUN",
+        "tag": "NN",
+        "dep": "nsubj",
+        "head": 6,
+        "aliases": []
+      },
+      {
+        "i": 6,
+        "text": "auditable",
+        "ws": "",
+        "lemma": "auditable",
+        "pos": "ADJ",
+        "tag": "JJ",
+        "dep": "conj",
+        "head": 2,
+        "aliases": []
+      }
+    ],
+    "matchedTokens": [
+      0,
+      1,
+      2,
+      4,
+      5,
+      6
+    ],
+    "conditions": [
+      {
+        "kind": "metric",
+        "expr": "finite_verbs == 0",
+        "values": {
+          "finite_verbs": 0
+        }
+      },
+      {
+        "kind": "not_tree",
+        "expr": "infinitive"
+      },
+      {
+        "kind": "not_tree",
+        "expr": "adjective >prep preposition"
+      },
+      {
+        "kind": "not_tree",
+        "expr": "past_participle >prep preposition"
+      },
+      {
+        "kind": "tree",
+        "expr": "'every|each|all' < noun . adjective"
+      }
+    ]
+  },
+  {
+    "id": "prose.contact-clause-echo",
+    "pack": "prose",
+    "severity": "warning",
+    "scope": [
+      "prose.*",
+      "ui.title",
+      "ui.heading",
+      "ui.subtitle",
+      "ui.caption",
+      "ui.description",
+      "ui.card"
+    ],
+    "message": "Bongo-drum slogan ('People you know. Context you keep.') stacks bare '<Noun> you <verb>.' fragments back-to-back.",
+    "fix": "State what the product does in one complete sentence.",
+    "bad": "Users you trust. Context you preserve.",
+    "good": "Trust users and preserve their context.",
+    "matchedText": "Users you trust. Context you preserve.",
+    "minConsecutive": 2,
+    "tokens": [
+      {
+        "i": 0,
+        "text": "Users",
+        "ws": " ",
+        "lemma": "user",
+        "pos": "NOUN",
+        "tag": "NNS",
+        "dep": "npadvmod",
+        "head": 2,
+        "aliases": []
+      },
+      {
+        "i": 1,
+        "text": "you",
+        "ws": " ",
+        "lemma": "you",
+        "pos": "PRON",
+        "tag": "PRP",
+        "dep": "nsubj",
+        "head": 2,
+        "aliases": []
+      },
+      {
+        "i": 2,
+        "text": "trust",
+        "ws": "",
+        "lemma": "trust",
+        "pos": "VERB",
+        "tag": "VBP",
+        "dep": "ROOT",
+        "head": 2,
+        "aliases": []
+      },
+      {
+        "i": 3,
+        "text": ".",
+        "ws": " ",
+        "lemma": ".",
+        "pos": "PUNCT",
+        "tag": ".",
+        "dep": "punct",
+        "head": 2,
+        "aliases": []
+      },
+      {
+        "i": 4,
+        "text": "Context",
+        "ws": " ",
+        "lemma": "context",
+        "pos": "NOUN",
+        "tag": "NN",
+        "dep": "npadvmod",
+        "head": 6,
+        "aliases": []
+      },
+      {
+        "i": 5,
+        "text": "you",
+        "ws": " ",
+        "lemma": "you",
+        "pos": "PRON",
+        "tag": "PRP",
+        "dep": "nsubj",
+        "head": 6,
+        "aliases": []
+      },
+      {
+        "i": 6,
+        "text": "preserve",
+        "ws": "",
+        "lemma": "preserve",
+        "pos": "VERB",
+        "tag": "VBP",
+        "dep": "ROOT",
+        "head": 6,
+        "aliases": []
+      },
+      {
+        "i": 7,
+        "text": ".",
+        "ws": "",
+        "lemma": ".",
+        "pos": "PUNCT",
+        "tag": ".",
+        "dep": "punct",
+        "head": 6,
+        "aliases": []
+      }
+    ],
+    "matchedTokens": [
+      0,
+      1,
+      2,
+      4,
+      5,
+      6
+    ],
+    "conditions": [
+      {
+        "kind": "metric",
+        "expr": "words <= 5",
+        "values": {
+          "words": 3
+        }
+      },
+      {
+        "kind": "not_tree",
+        "expr": "object"
+      },
+      {
+        "kind": "tree",
+        "expr": "[IS_SENT_START=true & POS IN (NOUN,PROPN)] . 'you|we' < action_finite_verb"
+      }
+    ]
+  },
+  {
+    "id": "prose.negation-do-micdrop",
+    "pack": "prose",
+    "severity": "warning",
+    "scope": [
+      "prose.*",
+      "ui.title",
+      "ui.heading",
+      "ui.subtitle",
+      "ui.caption",
+      "ui.description",
+      "ui.card"
+    ],
+    "message": "Two-sentence LinkedIn mic-drop ('Ideas don't change lives. Launched products do.') stages a negative foil for a '<Subject> do.' punchline.",
+    "fix": "Fold into one direct sentence ('Launched products change lives, not ideas.').",
+    "bad": "Ideas don't change lives. Launched products do.",
+    "good": "Launched products change lives, not ideas.",
+    "matchedText": "Ideas don't change lives. Launched products do.",
+    "tokens": [
+      {
+        "i": 0,
+        "text": "Ideas",
+        "ws": " ",
+        "lemma": "idea",
+        "pos": "NOUN",
+        "tag": "NNS",
+        "dep": "nsubj",
+        "head": 3,
+        "aliases": []
+      },
+      {
+        "i": 1,
+        "text": "do",
+        "ws": "",
+        "lemma": "do",
+        "pos": "AUX",
+        "tag": "VBP",
+        "dep": "aux",
+        "head": 3,
+        "aliases": []
+      },
+      {
+        "i": 2,
+        "text": "n't",
+        "ws": " ",
+        "lemma": "not",
+        "pos": "PART",
+        "tag": "RB",
+        "dep": "neg",
+        "head": 3,
+        "aliases": []
+      },
+      {
+        "i": 3,
+        "text": "change",
+        "ws": " ",
+        "lemma": "change",
+        "pos": "VERB",
+        "tag": "VB",
+        "dep": "ROOT",
+        "head": 3,
+        "aliases": []
+      },
+      {
+        "i": 4,
+        "text": "lives",
+        "ws": "",
+        "lemma": "life",
+        "pos": "NOUN",
+        "tag": "NNS",
+        "dep": "dobj",
+        "head": 3,
+        "aliases": []
+      },
+      {
+        "i": 5,
+        "text": ".",
+        "ws": " ",
+        "lemma": ".",
+        "pos": "PUNCT",
+        "tag": ".",
+        "dep": "punct",
+        "head": 3,
+        "aliases": []
+      },
+      {
+        "i": 6,
+        "text": "Launched",
+        "ws": " ",
+        "lemma": "launch",
+        "pos": "VERB",
+        "tag": "VBN",
+        "dep": "amod",
+        "head": 7,
+        "aliases": []
+      },
+      {
+        "i": 7,
+        "text": "products",
+        "ws": " ",
+        "lemma": "product",
+        "pos": "NOUN",
+        "tag": "NNS",
+        "dep": "nsubj",
+        "head": 8,
+        "aliases": []
+      },
+      {
+        "i": 8,
+        "text": "do",
+        "ws": "",
+        "lemma": "do",
+        "pos": "VERB",
+        "tag": "VBP",
+        "dep": "ROOT",
+        "head": 8,
+        "aliases": []
+      },
+      {
+        "i": 9,
+        "text": ".",
+        "ws": "",
+        "lemma": ".",
+        "pos": "PUNCT",
+        "tag": ".",
+        "dep": "punct",
+        "head": 8,
+        "aliases": []
+      }
+    ],
+    "matchedTokens": [
+      2,
+      7,
+      8
+    ],
+    "conditions": [
+      {
+        "kind": "tree",
+        "expr": "[DEP=neg]",
+        "group": "after"
+      },
+      {
+        "kind": "metric",
+        "expr": "words <= 4",
+        "values": {
+          "words": 3
+        }
+      },
+      {
+        "kind": "tree",
+        "expr": "root+@do|can|will >nsubj noun"
+      },
+      {
+        "kind": "not_tree",
+        "expr": "object"
+      },
+      {
+        "kind": "not_tree",
+        "expr": "[DEP=neg]"
+      }
+    ]
+  },
+  {
+    "id": "prose.trailing-as-clause",
+    "pack": "prose",
+    "severity": "warning",
+    "scope": [
+      "prose.body",
+      "prose.caption",
+      "ui.hint",
+      "ui.subtitle",
+      "ui.caption",
+      "ui.description",
+      "ui.card"
+    ],
+    "message": "Pantomime 'as it/they <verb>' tail ('assigned as they arrive', 'logged as they happen') stages a 3-word puppet clause instead of using one adverb.",
+    "fix": "Replace the 'as it/they <verb>' clause with a single adverb or modifier ('automatically', 'live', 'at runtime').",
+    "bad": "New support tickets are assigned as they arrive.",
+    "good": "New support tickets are assigned automatically.",
+    "matchedText": "are assigned as they arrive",
+    "tokens": [
+      {
+        "i": 0,
+        "text": "New",
+        "ws": " ",
+        "lemma": "new",
+        "pos": "ADJ",
+        "tag": "JJ",
+        "dep": "amod",
+        "head": 2,
+        "aliases": []
+      },
+      {
+        "i": 1,
+        "text": "support",
+        "ws": " ",
+        "lemma": "support",
+        "pos": "NOUN",
+        "tag": "NN",
+        "dep": "compound",
+        "head": 2,
+        "aliases": []
+      },
+      {
+        "i": 2,
+        "text": "tickets",
+        "ws": " ",
+        "lemma": "ticket",
+        "pos": "NOUN",
+        "tag": "NNS",
+        "dep": "nsubjpass",
+        "head": 4,
+        "aliases": []
+      },
+      {
+        "i": 3,
+        "text": "are",
+        "ws": " ",
+        "lemma": "be",
+        "pos": "AUX",
+        "tag": "VBP",
+        "dep": "auxpass",
+        "head": 4,
+        "aliases": []
+      },
+      {
+        "i": 4,
+        "text": "assigned",
+        "ws": " ",
+        "lemma": "assign",
+        "pos": "VERB",
+        "tag": "VBN",
+        "dep": "ROOT",
+        "head": 4,
+        "aliases": []
+      },
+      {
+        "i": 5,
+        "text": "as",
+        "ws": " ",
+        "lemma": "as",
+        "pos": "SCONJ",
+        "tag": "IN",
+        "dep": "mark",
+        "head": 7,
+        "aliases": []
+      },
+      {
+        "i": 6,
+        "text": "they",
+        "ws": " ",
+        "lemma": "they",
+        "pos": "PRON",
+        "tag": "PRP",
+        "dep": "nsubj",
+        "head": 7,
+        "aliases": []
+      },
+      {
+        "i": 7,
+        "text": "arrive",
+        "ws": "",
+        "lemma": "arrive",
+        "pos": "VERB",
+        "tag": "VBP",
+        "dep": "advcl",
+        "head": 4,
+        "aliases": []
+      },
+      {
+        "i": 8,
+        "text": ".",
+        "ws": "",
+        "lemma": ".",
+        "pos": "PUNCT",
+        "tag": ".",
+        "dep": "punct",
+        "head": 4,
+        "aliases": []
+      }
+    ],
+    "matchedTokens": [
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "conditions": [
+      {
+        "kind": "tree",
+        "expr": "verb .. 'as' < lexical_verb+noun_starved_verb+subordinate_clause >nsubj 'it|they'"
+      }
+    ]
+  },
+  {
     "id": "ui.no-verbs-in-kpi",
     "pack": "ui",
     "severity": "error",
@@ -5813,7 +6521,9 @@ export const SYNTAX_PATTERNS: SyntaxPattern[] = [
     ],
     "matchedTokens": [
       3,
-      4
+      4,
+      10,
+      18
     ],
     "conditions": [
       {
@@ -6275,7 +6985,10 @@ export const SYNTAX_PATTERNS: SyntaxPattern[] = [
       }
     ],
     "matchedTokens": [
-      0
+      0,
+      3,
+      6,
+      9
     ],
     "conditions": [
       {

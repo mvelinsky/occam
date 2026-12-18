@@ -18,7 +18,7 @@ export default defineNuxtConfig({
         { name: 'viewport', content: 'width=device-width, initial-scale=1' },
         {
           name: 'description',
-          content: 'Your personal bodyguard against AI-slop. 35 syntax-tree patterns for prose, Typst, and UI.',
+          content: 'Your personal bodyguard against AI-slop. 40 syntax-tree patterns for prose, Typst, and UI.',
         },
       ],
       link: [

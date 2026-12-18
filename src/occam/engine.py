@@ -55,13 +55,39 @@ class RuleExampleSpec(BaseModel):
         return out
 
 
+class AfterSpec(BaseModel):
+    tree: str | None = None
+    not_tree: str | None = None
+    metric: str | None = None
+    any: list[ConditionSpec] = Field(default_factory=list)
+    all: list[ConditionSpec] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _normalize_conditions(self) -> "AfterSpec":
+        if self.tree is not None:
+            self.all.append(ConditionSpec(tree=self.tree))
+            self.tree = None
+        if self.not_tree is not None:
+            self.all.append(ConditionSpec(not_tree=self.not_tree))
+            self.not_tree = None
+        if self.metric is not None:
+            self.all.append(ConditionSpec(metric=self.metric))
+            self.metric = None
+        if not self.all and not self.any:
+            raise ValueError("`after` block must specify tree, not_tree, metric, any, or all")
+        return self
+
+
 class RuleSpec(BaseModel):
     id: str
     scope: list[str] = Field(default_factory=lambda: ["prose.*"])
     severity: Literal["error", "warning", "info"] = "warning"
     level: Literal["sentence", "slot"] = "sentence"
     once_per_file: bool = False
+    min_consecutive: int = Field(default=1, ge=1)
+    after: str | AfterSpec | None = None
     tree: str | None = None
+    not_tree: str | None = None
     metric: str | None = None
     any: list[ConditionSpec] = Field(default_factory=list)
     all: list[ConditionSpec] = Field(default_factory=list)
@@ -73,18 +99,25 @@ class RuleSpec(BaseModel):
 
     @model_validator(mode="after")
     def _normalize_conditions(self) -> "RuleSpec":
-        if self.tree and not self.all and not self.any:
-            self.all = [ConditionSpec(tree=self.tree)]
+        if self.tree is not None:
+            self.all.append(ConditionSpec(tree=self.tree))
             self.tree = None
-        elif self.metric and not self.all and not self.any:
-            self.all = [ConditionSpec(metric=self.metric)]
-            self.metric = None
-        elif self.tree and self.metric:
-            self.all.extend([ConditionSpec(tree=self.tree), ConditionSpec(metric=self.metric)])
-            self.tree = None
+        if self.not_tree is not None:
+            self.all.append(ConditionSpec(not_tree=self.not_tree))
+            self.not_tree = None
+        if self.metric is not None:
+            self.all.append(ConditionSpec(metric=self.metric))
             self.metric = None
         if not self.all and not self.any:
             raise ValueError(f"Rule {self.id!r} must specify tree, metric, any, or all")
+        if self.min_consecutive > 1 and self.after is not None:
+            raise ValueError(f"Rule {self.id!r} cannot combine min_consecutive > 1 with after")
+        if self.level == "slot" and (self.min_consecutive > 1 or self.after is not None):
+            raise ValueError(f"Rule {self.id!r} cannot combine level='slot' with min_consecutive or after")
+        if isinstance(self.after, str):
+            self.after = self.after.strip()
+            if not self.after:
+                raise ValueError(f"Rule {self.id!r} has empty `after` rule ID")
         return self
 
 
@@ -142,6 +175,35 @@ class CompiledCondition:
         return (ok, None)
 
 
+def _eval_condition_lists(
+    all_conds: list[CompiledCondition],
+    any_conds: list[CompiledCondition],
+    unit: Any,
+    metrics: dict[str, Any],
+) -> tuple[bool, str | None]:
+    snippets: list[str] = []
+    for cond in all_conds:
+        matched, snip = cond.evaluate(unit, metrics)
+        if not matched:
+            return (False, None)
+        if snip:
+            snippets.append(snip)
+
+    if any_conds:
+        ok_any = False
+        for cond in any_conds:
+            matched, snip = cond.evaluate(unit, metrics)
+            if matched:
+                ok_any = True
+                if snip:
+                    snippets.append(snip)
+                break
+        if not ok_any:
+            return (False, None)
+
+    return (True, snippets[0] if snippets else unit.text.strip())
+
+
 class CompiledRule:
     def __init__(self, spec: RuleSpec, nlp_vocab: Any) -> None:
         self.spec = spec
@@ -153,10 +215,33 @@ class CompiledRule:
             CompiledCondition(c, nlp_vocab, f"{spec.id}_any_{i}")
             for i, c in enumerate(spec.any)
         ]
+        self.after_rule_id: str | None = spec.after if isinstance(spec.after, str) else None
+        self.after_all_conds = (
+            [CompiledCondition(c, nlp_vocab, f"{spec.id}_after_all_{i}") for i, c in enumerate(spec.after.all)]
+            if isinstance(spec.after, AfterSpec)
+            else []
+        )
+        self.after_any_conds = (
+            [CompiledCondition(c, nlp_vocab, f"{spec.id}_after_any_{i}") for i, c in enumerate(spec.after.any)]
+            if isinstance(spec.after, AfterSpec)
+            else []
+        )
         self.allow_lower = [a.lower() for a in spec.allow]
 
     def matches_scope(self, slot_scope: str) -> bool:
         return any(fnmatch(slot_scope, pat) for pat in self.spec.scope)
+
+    def is_allowed(self, text: str) -> bool:
+        if not self.allow_lower:
+            return False
+        low = text.lower()
+        return any(allowed in low for allowed in self.allow_lower)
+
+    def evaluate_unit(self, unit: Any, metrics: dict[str, Any]) -> tuple[bool, str | None]:
+        return _eval_condition_lists(self.all_conds, self.any_conds, unit, metrics)
+
+    def evaluate_after_unit(self, unit: Any, metrics: dict[str, Any]) -> tuple[bool, str | None]:
+        return _eval_condition_lists(self.after_all_conds, self.after_any_conds, unit, metrics)
 
 
 def resolve_spacy_model_name(preferred: str | None = None) -> str:
@@ -373,6 +458,18 @@ class OccamEngine:
             seen.add(spec.id)
         return active
 
+    def _lookup_after_rule(self, rule_id: str, active_by_id: dict[str, CompiledRule]) -> CompiledRule | None:
+        if rule_id in active_by_id:
+            return active_by_id[rule_id]
+        for pkind in self.config.parsers:
+            for crule in self.rules_for_parser(pkind):  # type: ignore[arg-type]
+                if crule.spec.id == rule_id:
+                    return crule
+        for spec in load_rules(self.explicit_rule_paths):
+            if spec.id == rule_id:
+                return CompiledRule(spec, self.nlp.vocab)
+        return None
+
     def check_slots(
         self,
         slots: list[TextSlot],
@@ -411,6 +508,48 @@ class OccamEngine:
                 if override_rules is not None
                 else self.rules_for_parser(slot.parser)  # type: ignore[arg-type]
             )
+            active_by_id = {r.spec.id: r for r in active_rules}
+            sent_cache: list[tuple[Any, dict[str, Any]]] | None = None
+
+            def get_sents_with_metrics() -> list[tuple[Any, dict[str, Any]]]:
+                nonlocal sent_cache
+                if sent_cache is None:
+                    sent_cache = [
+                        (
+                            s,
+                            compute_span_metrics(
+                                s,
+                                paired_title_doc=paired_doc,
+                                view_lemma_counts=v_lemmas,
+                                view_word_counts=v_words,
+                            ),
+                        )
+                        for s in doc.sents
+                        if s.text.strip()
+                    ]
+                return sent_cache
+
+            def emit_finding(rule: CompiledRule, matched_text: str, context_text: str) -> bool:
+                findings.append(
+                    Finding(
+                        rule_id=rule.spec.id,
+                        severity=rule.spec.severity,
+                        file=slot.file,
+                        line=slot.line,
+                        col=slot.col,
+                        scope=slot.scope,
+                        parser=slot.parser,
+                        message=rule.spec.message,
+                        fix=rule.spec.fix,
+                        matched_text=matched_text,
+                        context_text=context_text,
+                        example=rule.spec.examples[0].to_brief_dict() if rule.spec.examples else None,
+                    )
+                )
+                if rule.spec.once_per_file:
+                    fired_once.add((slot.file, rule.spec.id))
+                    return True
+                return False
 
             for rule in active_rules:
                 if not rule.matches_scope(slot.scope):
@@ -418,74 +557,80 @@ class OccamEngine:
                 if rule.spec.once_per_file and (slot.file, rule.spec.id) in fired_once:
                     continue
 
-                units = (
-                    [doc[:]]
-                    if rule.spec.level == "slot" or slot.scope.startswith("ui.")
-                    else list(doc.sents)
-                )
+                # 1. Consecutive same-rule run (`min_consecutive >= 2`)
+                if rule.spec.min_consecutive >= 2:
+                    sents_m = get_sents_with_metrics()
+                    run_sents: list[Any] = []
+                    stopped = False
+                    for sent, m in sents_m:
+                        if not rule.is_allowed(sent.text) and rule.evaluate_unit(sent, m)[0]:
+                            run_sents.append(sent)
+                        else:
+                            if len(run_sents) >= rule.spec.min_consecutive:
+                                combo = doc[run_sents[0].start : run_sents[-1].end].text.strip()
+                                if emit_finding(rule, combo, combo):
+                                    stopped = True
+                                    break
+                            run_sents = []
+                    if not stopped and len(run_sents) >= rule.spec.min_consecutive:
+                        combo = doc[run_sents[0].start : run_sents[-1].end].text.strip()
+                        emit_finding(rule, combo, combo)
+                    continue
 
-                for unit in units:
-                    unit_text = unit.text.strip()
-                    if not unit_text:
+                # 2. Adjacent setup -> payoff sentence pair (`after`)
+                if rule.spec.after is not None:
+                    sents_m = get_sents_with_metrics()
+                    if len(sents_m) < 2:
                         continue
-                    lower_unit = unit_text.lower()
-                    if any(allowed in lower_unit for allowed in rule.allow_lower):
+                    ref_rule = (
+                        self._lookup_after_rule(rule.after_rule_id, active_by_id)
+                        if rule.after_rule_id is not None
+                        else None
+                    )
+                    if rule.after_rule_id is not None and ref_rule is None:
                         continue
+                    for idx in range(1, len(sents_m)):
+                        prev_s, prev_m = sents_m[idx - 1]
+                        curr_s, curr_m = sents_m[idx]
+                        if rule.is_allowed(prev_s.text) or rule.is_allowed(curr_s.text):
+                            continue
+                        if not rule.evaluate_unit(curr_s, curr_m)[0]:
+                            continue
+                        prev_ok = (
+                            (not ref_rule.is_allowed(prev_s.text) and ref_rule.evaluate_unit(prev_s, prev_m)[0])
+                            if ref_rule is not None
+                            else rule.evaluate_after_unit(prev_s, prev_m)[0]
+                        )
+                        if prev_ok:
+                            combo = doc[prev_s.start : curr_s.end].text.strip()
+                            if emit_finding(rule, combo, combo):
+                                break
+                    continue
 
+                # 3. Standard single-unit evaluation (`sentence` or `slot`)
+                if rule.spec.level == "slot" or slot.scope.startswith("ui."):
+                    full_span = doc[:]
+                    unit_text = full_span.text.strip()
+                    if not unit_text or rule.is_allowed(unit_text):
+                        continue
                     metrics = compute_span_metrics(
-                        unit,
+                        full_span,
                         paired_title_doc=paired_doc,
                         view_lemma_counts=v_lemmas,
                         view_word_counts=v_words,
                     )
-
-                    snippets: list[str] = []
-                    ok_all = True
-                    for cond in rule.all_conds:
-                        matched, snip = cond.evaluate(unit, metrics)
-                        if not matched:
-                            ok_all = False
-                            break
-                        if snip:
-                            snippets.append(snip)
-
-                    if not ok_all:
-                        continue
-
-                    ok_any = True
-                    if rule.any_conds:
-                        ok_any = False
-                        for cond in rule.any_conds:
-                            matched, snip = cond.evaluate(unit, metrics)
-                            if matched:
-                                ok_any = True
-                                if snip:
-                                    snippets.append(snip)
+                    ok, highlight = rule.evaluate_unit(full_span, metrics)
+                    if ok:
+                        emit_finding(rule, highlight or unit_text, unit_text)
+                else:
+                    for sent, metrics in get_sents_with_metrics():
+                        unit_text = sent.text.strip()
+                        if rule.is_allowed(unit_text):
+                            continue
+                        ok, highlight = rule.evaluate_unit(sent, metrics)
+                        if ok:
+                            if emit_finding(rule, highlight or unit_text, unit_text):
                                 break
-
-                    if not ok_any:
-                        continue
-
-                    highlight = snippets[0] if snippets else unit_text
-                    findings.append(
-                        Finding(
-                            rule_id=rule.spec.id,
-                            severity=rule.spec.severity,
-                            file=slot.file,
-                            line=slot.line,
-                            col=slot.col,
-                            scope=slot.scope,
-                            parser=slot.parser,
-                            message=rule.spec.message,
-                            fix=rule.spec.fix,
-                            matched_text=highlight,
-                            context_text=unit_text,
-                            example=rule.spec.examples[0].to_brief_dict() if rule.spec.examples else None,
-                        )
-                    )
-                    if rule.spec.once_per_file:
-                        fired_once.add((slot.file, rule.spec.id))
-                        break
 
         return findings
 

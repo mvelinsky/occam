@@ -1,10 +1,14 @@
-"""Regression suite for Occam rulepacks and real-world author prose corpus.
+"""Regression suite for Occam rulepacks and real-world author & pre-AI prose corpora.
 
-Enforces two invariants whenever a rule is added or edited:
+Enforces four invariants whenever a rule is added or edited:
 1. Every rule in `rules/*.yaml` MUST have a fresh `HIT` test (`bad` triggers `rule.id`)
    and `PASS` test (`good` triggers `0` findings across all active rules).
 2. All Substack essay fixtures in `tests/fixtures/substack/*.md` MUST pass with
    `0` findings (`findings == []`).
+3. All pre-2020 MIT technical documentation fixtures in `tests/fixtures/pre-ai/*.md`
+   MUST pass with `0` findings (`findings == []`).
+4. All `data-occam`-tagged pre-2020 HTML UI fixtures in `tests/fixtures/pre-ai/*.html`
+   MUST extract their UI slots and pass with `0` findings (`findings == []`).
 """
 
 from __future__ import annotations
@@ -28,6 +32,7 @@ from occam.synth import (
 REPO_ROOT = Path(__file__).resolve().parents[1]
 ENGINE = OccamEngine(config_path=REPO_ROOT / "occam.yaml")
 SUBSTACK_DIR = Path(__file__).parent / "fixtures" / "substack"
+PRE_AI_DIR = Path(__file__).parent / "fixtures" / "pre-ai"
 ALL_RULES = load_rules()
 
 
@@ -110,7 +115,49 @@ def test_substack_corpus_zero_findings(article_path: Path) -> None:
     assert findings == [], (
         f"Regression on {article_path.name}! Expected 0 findings, got {len(findings)}:\n"
         + "\n".join(
-            f"  line {f.line} [{f.rule_id}]: {f.matched_text!r} in {f.sentence!r}"
+            f"  line {f.line} [{f.rule_id}]: {f.matched_text!r} in {f.context_text!r}"
+            for f in findings
+        )
+    )
+
+
+@pytest.mark.parametrize(
+    "doc_path",
+    sorted(PRE_AI_DIR.glob("*.md")),
+    ids=lambda p: p.stem,
+)
+def test_pre_ai_tech_docs_zero_findings(doc_path: Path) -> None:
+    """Pre-2020 MIT framework documentation must pass all active prose rules with zero findings."""
+    text = doc_path.read_text(encoding="utf-8")
+    slots = extract_markdown(text, doc_path.name)
+    assert len(slots) >= 100, f"Expected substantial documentation corpus in {doc_path.name}"
+
+    findings = ENGINE.check_slots(slots)
+    assert findings == [], (
+        f"Regression on pre-AI tech doc {doc_path.name}! Expected 0 findings, got {len(findings)}:\n"
+        + "\n".join(
+            f"  line {f.line} [{f.rule_id}]: {f.matched_text!r} in {f.context_text!r}"
+            for f in findings
+        )
+    )
+
+
+@pytest.mark.parametrize(
+    "html_path",
+    sorted(PRE_AI_DIR.glob("*.html")),
+    ids=lambda p: p.stem,
+)
+def test_pre_ai_tagged_html_zero_findings(html_path: Path) -> None:
+    """`data-occam`-tagged pre-2020 HTML UI fixtures must extract UI slots and pass with zero findings."""
+    slots = ENGINE.extract_path(html_path)
+    assert len(slots) >= 35, f"Expected tagged UI slots in {html_path.name}"
+    assert all(s.parser == "ui" for s in slots)
+
+    findings = ENGINE.check_slots(slots)
+    assert findings == [], (
+        f"Regression on pre-AI HTML UI {html_path.name}! Expected 0 findings, got {len(findings)}:\n"
+        + "\n".join(
+            f"  line {f.line} [{f.rule_id}]: {f.matched_text!r} in {f.context_text!r}"
             for f in findings
         )
     )

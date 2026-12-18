@@ -82,13 +82,14 @@ Occam compiles readable syntax-tree expressions into `spaCy` `DependencyMatcher`
 | `a+b` | Intersect selectors on one token | `lexical_verb+@leverage`, `noun+subject` |
 | `[ATTR=VAL]` | Raw spaCy escape hatch (UPPERCASE keys) | `[POS IN (ADP,ADV)]` |
 
-Built-in grammar aliases:
+Built-in grammar and semantic aliases:
 
 ```text
 any (*)  word  punct  number
-noun  common_noun  proper_noun  pronoun
-verb  lexical_verb  aux  finite_verb  past_verb  action_finite_verb
+noun  common_noun  proper_noun  concrete_noun  human_role
+verb  lexical_verb  aux  finite_verb  clause_head  noun_starved_verb  past_verb  action_finite_verb
 participle  past_participle  gerund  infinitive
+pronoun  second_person  empty_anaphor  anaphor_subject  slogan_lead
 adjective  adverb  preposition  determiner  conjunction  subordinator  wh_word
 root  subject  passive_subject  object
 relative_clause  subordinate_clause  clause_modifier  bare_adverbial_np
@@ -103,8 +104,8 @@ relative_clause  subordinate_clause  clause_modifier  bare_adverbial_np
 | `<` / `<<` | Direct head / ancestor |
 | `.` | Immediately followed by next token |
 | `..` (or `.*`) | Followed later in sentence |
-| `~+` | Right sibling under the same head |
-| `( ... )` | Attach multiple branches to the same node: `'ones' (> 'the') (> relative_clause)` |
+| `~+` | Right sibling under a shared head |
+| `( ... )` | Attach multiple branches to one node: `'ones' (> 'the') (> relative_clause)` |
 
 ### Combining Conditions & Metrics (`all` / `any` / `metric`)
 
@@ -130,11 +131,72 @@ words  chars  clauses  coord_clauses  subord_clauses
 verbs  finite_verbs  nouns  pronouns  root_index  tree_depth
 tricolons  colon_list_words  colon_list_items  noun_pile_max
 anaphor_subject_conj  pronoun_starved_conj  person_whiplash
-same_noun_count  title_overlap
+same_noun_count  staccato_sents  title_overlap
 view_lemma_count('x')  view_word_count('x')
 ```
 
-## Full Schema Reference
+### Multi-Sentence Sequences (`min_consecutive` and `after`)
+
+By default, sentence-level rules inspect one sentence at a time. Two optional keys match patterns across immediately adjacent sentences inside the same slot (including `ui.*` slots):
+
+- `min_consecutive: 2` (or higher integer) holds fire unless 2+ consecutive sentences in a row match the rule's conditions:
+
+```yaml
+rules:
+  - id: house.contact-clause-echo
+    scope: [prose.*, ui.*]
+    severity: warning
+    min_consecutive: 2
+    all:
+      - metric: "words <= 5"
+      - not_tree: "object"
+      - tree: "[IS_SENT_START=true & POS IN (NOUN,PROPN)] . 'you|we' < action_finite_verb"
+    message: "Repeated '<Noun> you <verb>.' fragments back-to-back."
+    fix: "State the action in one complete sentence."
+```
+
+- `after:` requires the immediately preceding sentence (`sents[i - 1]`) to match either an inline condition block (`tree`, `not_tree`, `metric`, `all`, `any`) or another rule's ID string:
+
+```yaml
+rules:
+  - id: house.negation-do-micdrop
+    scope: [prose.*, ui.*]
+    severity: warning
+    after:
+      tree: "[DEP=neg]"
+    all:
+      - metric: "words <= 4"
+      - tree: "root+@do|can|will >nsubj noun"
+      - not_tree: "object"
+      - not_tree: "[DEP=neg]"
+    message: "Two-sentence setup-and-payoff ('X don't Y. Z do.')."
+    fix: "Fold into one direct sentence."
+
+  - id: house.followup-after-rule
+    scope: [prose.body]
+    after: prose.dramatic-fragment
+    tree: "root+noun"
+    message: "Noun fragment immediately after a dramatic fragment."
+```
+
+## Rule Schema Reference
+
+| Key | Default | Description |
+|---|---|---|
+| `id` | required | Unique dotted identifier (`prose.my-rule`, `house.no-foo`) |
+| `scope` | `["prose.*"]` | Target slot globs (`prose.body`, `prose.heading`, `prose.caption`, `ui.*`, etc.) |
+| `severity` | `"warning"` | `"error"`, `"warning"`, or `"info"` |
+| `level` | `"sentence"` | `"sentence"` (per `doc.sents` span) or `"slot"` (entire paragraph/slot span at once) |
+| `once_per_file` | `false` | Emit at most one finding per file for this rule |
+| `min_consecutive` | `1` | Require \(N \ge 2\) adjacent sentences in the same slot to match in a row |
+| `after` | `null` | Require `sents[i - 1]` to match an inline `{tree, not_tree, metric, all, any}` block or a rule ID string |
+| `tree` / `not_tree` / `metric` | `null` | Single-condition shorthand (normalized into `all`) |
+| `all` / `any` | `[]` | Boolean AND / OR lists of `{tree}` / `{not_tree}` / `{metric}` conditions |
+| `allow` | `[]` | Case-insensitive substring exceptions suppressing the rule |
+| `message` | required | Diagnostic explanation shown in `occam check -v` and `occam rules` |
+| `fix` | `null` | Actionable `razor:` rewrite guidance |
+
+## Config Schema Reference
 
 | Key | Default | Description |
 |---|---|---|

@@ -20,8 +20,12 @@ const STARTERS = [
     text: 'Each new model produces fewer of them, and the ones that remain are harder to spot by eye.',
   },
   {
-    label: 'trailing analogy',
-    text: 'Occam parses every sentence into a dependency tree and checks it against rules, the way a compiler checks a syntax tree.',
+    label: 'person whiplash',
+    text: 'When you configure the API gateway, an admin must verify each route.',
+  },
+  {
+    label: 'pantomime as-clause',
+    text: 'New support tickets are assigned as they arrive.',
   },
   {
     label: 'UI metric',
@@ -228,6 +232,7 @@ const METRIC_ORDER = [
   'pronoun_starved_conj',
   'person_whiplash',
   'same_noun_count',
+  'staccato_sents',
   'title_overlap',
   'chars',
 ]
@@ -239,6 +244,7 @@ const SIGNAL_METRICS = new Set([
   'pronoun_starved_conj',
   'person_whiplash',
   'same_noun_count',
+  'staccato_sents',
   'title_overlap',
 ])
 
@@ -324,7 +330,7 @@ defineExpose({ inspect, focus: () => inputEl.value?.focus() })
               v-model="dsl"
               type="text"
               spellcheck="false"
-              placeholder="Match pattern, e.g. ',' . 'the way' or verb > 'by'"
+              placeholder="Match pattern, e.g. second_person .. human_role or ',' . 'the way'"
               class="min-w-0 flex-1 bg-transparent font-mono text-[12px] text-zinc-200 placeholder:text-zinc-600 focus:outline-none"
             />
             <button

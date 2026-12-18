@@ -74,7 +74,7 @@ rules:
     scope: [prose.body]
     severity: error
     any:
-      - metric: "pronoun_starved_conj == 1"
+      - tree: "clause_head >conj noun_starved_verb > anaphor_subject"
       - tree: "'for' > 'rest' > 'the'"
       - tree: "'ones' (> 'the') (> relative_clause)"
     message: "Symmetric ', and' seesaw running on empty pointer words ('the ones that...', 'for the rest') instead of concrete nouns."
@@ -93,7 +93,9 @@ rules:
   - id: prose.person-whiplash
     scope: [prose.body]
     severity: error
-    metric: "person_whiplash == 1"
+    any:
+      - tree: "human_role .. second_person"
+      - tree: "second_person .. human_role"
     message: "Mid-sentence person whiplash: mixes 3rd-person role nouns ('a writer / user / agent') with 2nd-person ('you / your')."
     fix: "Address the reader as 'you' from the start and cut the job-title roll call."
 
@@ -236,4 +238,63 @@ rules:
       - tree: "[IS_SENT_START=true & LOWER=no] . 'rounding|exceptions|excuses|shortcuts'"
     message: "Dramatic short fragment ('Always.', 'That's it.', 'No exceptions.') adds chest-thumping emphasis."
     fix: "Fold the condition into the preceding sentence."
+
+  - id: prose.staccato-slogan
+    allow: ["|"]
+    level: slot
+    scope: [prose.*, ui.title, ui.heading, ui.subtitle, ui.caption, ui.description, ui.card]
+    severity: warning
+    metric: "staccato_sents >= 2"
+    message: "Keynote staccato slogan ('One platform. Every layer. End to end.') chops verbless ad fragments with periods instead of stating one claim."
+    fix: "Combine into one concrete sentence with a finite verb, or collapse to a single noun phrase."
+
+  - id: prose.copula-drop-slogan
+    allow: ["|"]
+    scope: [prose.*, ui.title, ui.heading, ui.subtitle, ui.caption, ui.description, ui.card]
+    severity: warning
+    all:
+      - metric: "finite_verbs == 0"
+      - not_tree: "infinitive"
+      - not_tree: "adjective >prep preposition"
+      - not_tree: "past_participle >prep preposition"
+    any:
+      - tree: "'every|each|all' < noun . adjective"
+      - tree: "'every|each|all' < noun . past_participle"
+    message: "Copula-dropped billboard fragment ('Every process visible.', 'Every rule auditable.', 'All traffic encrypted.') deletes 'is/are' for ad-copy gravitas."
+    fix: "Restore the finite verb in a complete sentence ('Every process is visible and every rule is auditable.') or use a pre-nominal modifier."
+
+  - id: prose.contact-clause-echo
+    allow: ["|"]
+    scope: [prose.*, ui.title, ui.heading, ui.subtitle, ui.caption, ui.description, ui.card]
+    severity: warning
+    min_consecutive: 2
+    all:
+      - metric: "words <= 5"
+      - not_tree: "object"
+      - tree: "[IS_SENT_START=true & POS IN (NOUN,PROPN)] . 'you|we' < action_finite_verb"
+    message: "Bongo-drum slogan ('People you know. Context you keep.') stacks bare '<Noun> you <verb>.' fragments back-to-back."
+    fix: "State what the product does in one complete sentence."
+
+  - id: prose.negation-do-micdrop
+    allow: ["|"]
+    scope: [prose.*, ui.title, ui.heading, ui.subtitle, ui.caption, ui.description, ui.card]
+    severity: warning
+    after:
+      tree: "[DEP=neg]"
+    all:
+      - metric: "words <= 4"
+      - tree: "root+@do|can|will >nsubj noun"
+      - not_tree: "object"
+      - not_tree: "[DEP=neg]"
+    message: "Two-sentence LinkedIn mic-drop ('Ideas don't change lives. Launched products do.') stages a negative foil for a '<Subject> do.' punchline."
+    fix: "Fold into one direct sentence ('Launched products change lives, not ideas.')."
+
+  - id: prose.trailing-as-clause
+    scope: [prose.body, prose.caption, ui.hint, ui.subtitle, ui.caption, ui.description, ui.card]
+    severity: warning
+    tree: "verb .. 'as' < lexical_verb+noun_starved_verb+subordinate_clause >nsubj 'it|they'"
+    message: "Pantomime 'as it/they <verb>' tail ('assigned as they arrive', 'logged as they happen') stages a 3-word puppet clause instead of using one adverb."
+    fix: "Replace the 'as it/they <verb>' clause with a single adverb or modifier ('automatically', 'live', 'at runtime')."
+
+
 
