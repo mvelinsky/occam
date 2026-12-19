@@ -32,8 +32,9 @@ jobs:
 
       - name: Bake rules catalog and WASM bundle from YAML
         run: |
-          uv run python scripts/build_patterns_catalog.py
-          uv run python scripts/build_wasm_bundle.py
+          uv sync --no-install-project
+          PYTHONPATH=src .venv/bin/python scripts/build_patterns_catalog.py
+          PYTHONPATH=src .venv/bin/python scripts/build_wasm_bundle.py
 
       - name: Setup Node
         uses: actions/setup-node@v4
