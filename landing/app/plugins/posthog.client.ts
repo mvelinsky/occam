@@ -5,7 +5,7 @@ export default defineNuxtPlugin(() => {
   if (!posthogPublicKey) return
 
   const client = posthog.init(posthogPublicKey, {
-    api_host: posthogHost || 'https://eu.i.posthog.com',
+    api_host: posthogHost || 'https://us.i.posthog.com',
     defaults: '2025-11-30',
     person_profiles: 'identified_only',
     persistence: 'memory',

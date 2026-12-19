@@ -9,7 +9,7 @@ export default defineNuxtConfig({
     public: {
       posthogPublicKey:
         process.env.NUXT_PUBLIC_POSTHOG_PUBLIC_KEY || 'phc_TvRQqYtWTqfzFIqI8nT8egjX3f6SyOCF1hyLvf42gpc',
-      posthogHost: process.env.NUXT_PUBLIC_POSTHOG_HOST || 'https://eu.i.posthog.com',
+      posthogHost: process.env.NUXT_PUBLIC_POSTHOG_HOST || 'https://us.i.posthog.com',
     },
   },
   css: ['~/assets/css/main.css'],
