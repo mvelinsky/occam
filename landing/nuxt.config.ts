@@ -5,6 +5,12 @@ export default defineNuxtConfig({
   nitro: {
     preset: 'github_pages',
   },
+  runtimeConfig: {
+    public: {
+      posthogPublicKey: process.env.NUXT_PUBLIC_POSTHOG_PUBLIC_KEY || '',
+      posthogHost: process.env.NUXT_PUBLIC_POSTHOG_HOST || 'https://eu.i.posthog.com',
+    },
+  },
   css: ['~/assets/css/main.css'],
   app: {
     baseURL: process.env.NUXT_APP_BASE_URL || '/',
