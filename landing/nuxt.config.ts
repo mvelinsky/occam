@@ -7,7 +7,8 @@ export default defineNuxtConfig({
   },
   runtimeConfig: {
     public: {
-      posthogPublicKey: process.env.NUXT_PUBLIC_POSTHOG_PUBLIC_KEY || '',
+      posthogPublicKey:
+        process.env.NUXT_PUBLIC_POSTHOG_PUBLIC_KEY || 'phc_TvRQqYtWTqfzFIqI8nT8egjX3f6SyOCF1hyLvf42gpc',
       posthogHost: process.env.NUXT_PUBLIC_POSTHOG_HOST || 'https://eu.i.posthog.com',
     },
   },

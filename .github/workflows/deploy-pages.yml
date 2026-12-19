@@ -50,8 +50,6 @@ jobs:
         working-directory: landing
         env:
           NUXT_APP_BASE_URL: ${{ steps.pages.outputs.base_path }}/
-          NUXT_PUBLIC_POSTHOG_PUBLIC_KEY: ${{ vars.POSTHOG_PUBLIC_KEY }}
-          NUXT_PUBLIC_POSTHOG_HOST: ${{ vars.POSTHOG_HOST || 'https://eu.i.posthog.com' }}
         run: npm run generate
 
       - name: Upload Pages artifact
