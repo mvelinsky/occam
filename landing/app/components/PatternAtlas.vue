@@ -134,10 +134,7 @@ defineExpose({ jumpToPattern })
 <template>
   <section class="slab-section atlas">
     <div class="sec-head">
-      <div class="sec-eyebrow">
-        <span class="sec-num">03</span>
-        <span class="sec-label">{{ SYNTAX_PATTERNS.length }} Syntax Patterns</span>
-      </div>
+      <h2 class="sec-title">{{ SYNTAX_PATTERNS.length }} Syntax Patterns</h2>
       <NuxtLink to="/playground" class="sec-link">Open WASM Playground →</NuxtLink>
     </div>
 

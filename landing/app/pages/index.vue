@@ -1,63 +1,13 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { onBeforeUnmount, ref } from 'vue'
 import type PatternAtlas from '~/components/PatternAtlas.vue'
 import { SYNTAX_PATTERNS } from '~/utils/patterns-catalog'
 
-interface Scenario {
-  occam: string
-  before: string
-  hit: string
-  after: string
-  rule: string
-}
-
-const SCENARIOS: Scenario[] = [
-  {
-    occam: "SAY 'BY EYE' AGAIN. I DARE YOU.",
-    before: 'Each new model produces fewer tells, though subtle regressions stay harder to spot ',
-    hit: 'by eye',
-    after: '.',
-    rule: 'prose.craftsman-idiom',
-  },
-  {
-    occam: 'PAT ONE MORE HEAD. SEE WHAT HAPPENS.',
-    before: 'Occam flags structural bloat in pull requests, ',
-    hit: 'and you decide',
-    after: ' which edits matter most.',
-    rule: 'prose.empowerment-closer',
-  },
-  {
-    occam: 'THREE CLAUSES. ONE SENTENCE. TRY ME.',
-    before: '',
-    hit: 'The pipeline compiles the modules, and the suite runs against them, so the deploy script pushes if checks pass.',
-    after: '',
-    rule: 'prose.clause-centipede',
-  },
-  {
-    occam: 'MANSPLAIN ONE MORE DROPDOWN.',
-    before: '',
-    hit: 'Select the time window in order to filter every chart below.',
-    after: '',
-    rule: 'ui.affordance-mansplain',
-  },
-  {
-    occam: 'SIGNPOST ONE MORE SECTION, TIN CAN.',
-    before: '',
-    hit: 'As we will show',
-    after: ' later in Section 3, the parser runs in linear time.',
-    rule: 'typst.meta-signposting',
-  },
-]
-
-const CYCLE_MS = 8500
 const UV_CMD = 'uv tool install occam-lint'
 const SKILL_CMD = 'npx skills add mvelinsky/occam'
 const UI_CMD = 'occam ui'
 const UI_SHOT_URL = `${(useRuntimeConfig().app.baseURL || '/').replace(/\/+$/, '')}/occam-ui.png`
 
-const scenarioIndex = ref(0)
-const cycleKey = ref(0)
-const jolting = ref(false)
 const copiedUv = ref(false)
 const copiedSkill = ref(false)
 const copiedUi = ref(false)
@@ -67,31 +17,9 @@ function inspectRule(ruleId: string) {
   atlasRef.value?.jumpToPattern(ruleId)
 }
 
-let autoTimer: ReturnType<typeof setInterval> | undefined
-let joltTimer: ReturnType<typeof setTimeout> | undefined
 let uvTimer: ReturnType<typeof setTimeout> | undefined
 let skillTimer: ReturnType<typeof setTimeout> | undefined
 let uiTimer: ReturnType<typeof setTimeout> | undefined
-
-function triggerAdvance() {
-  scenarioIndex.value = (scenarioIndex.value + 1) % SCENARIOS.length
-  cycleKey.value += 1
-  jolting.value = true
-  if (joltTimer) clearTimeout(joltTimer)
-  joltTimer = setTimeout(() => {
-    jolting.value = false
-  }, 220)
-}
-
-function restartAutoTimer() {
-  if (autoTimer) clearInterval(autoTimer)
-  autoTimer = setInterval(triggerAdvance, CYCLE_MS)
-}
-
-function handleStageClick() {
-  triggerAdvance()
-  restartAutoTimer()
-}
 
 async function copyText(cmd: string, which: 'uv' | 'skill' | 'ui') {
   try {
@@ -120,13 +48,7 @@ async function copyText(cmd: string, which: 'uv' | 'skill' | 'ui') {
   }
 }
 
-onMounted(() => {
-  restartAutoTimer()
-})
-
 onBeforeUnmount(() => {
-  if (autoTimer) clearInterval(autoTimer)
-  if (joltTimer) clearTimeout(joltTimer)
   if (uvTimer) clearTimeout(uvTimer)
   if (skillTimer) clearTimeout(skillTimer)
   if (uiTimer) clearTimeout(uiTimer)
@@ -162,148 +84,13 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <div class="hero-stage">
-        <div class="cartoon-wrap" :class="{ jolt: jolting }" @click="handleStageClick">
-          <div class="speech-single">
-            <div
-              v-for="(s, idx) in SCENARIOS"
-              :key="idx"
-              class="bubble-occam"
-              :class="{ 'is-ghost': idx !== scenarioIndex }"
-              :aria-hidden="idx !== scenarioIndex || undefined"
-            >
-              <span>{{ s.occam }}</span>
-            </div>
-          </div>
-
-          <svg
-            class="cartoon-svg"
-            viewBox="0 56 640 344"
-            role="img"
-            aria-label="Judge holding a blocky pistol directly at a sweating robot's head"
-          >
-            <rect x="0" y="56" width="640" height="344" fill="#f6f5f0" />
-
-            <!-- JUDGE -->
-            <g class="occam-rig">
-              <rect x="64" y="84" width="84" height="20" fill="#f6f5f0" stroke="#0a0a0a" stroke-width="6" />
-              <rect x="50" y="98" width="112" height="16" fill="#0a0a0a" />
-              <rect x="56" y="114" width="102" height="88" fill="#f6f5f0" stroke="#0a0a0a" stroke-width="6" />
-              <rect x="42" y="142" width="14" height="24" fill="#f6f5f0" stroke="#0a0a0a" stroke-width="5" />
-              <rect x="74" y="130" width="80" height="10" fill="#0a0a0a" />
-              <rect x="80" y="145" width="24" height="8" fill="#0a0a0a" />
-              <rect x="122" y="145" width="24" height="8" fill="#0a0a0a" />
-              <polygon points="154,142 172,166 154,170" fill="#f6f5f0" />
-              <polyline
-                points="155,142 172,166 155,170"
-                fill="none"
-                stroke="#0a0a0a"
-                stroke-width="6"
-                stroke-linejoin="miter"
-              />
-              <rect x="96" y="182" width="44" height="6" fill="#0a0a0a" />
-
-              <polygon points="14,400 14,228 44,200 176,200 206,248 206,400" fill="#0a0a0a" />
-              <polygon points="64,202 112,236 156,202" fill="#f6f5f0" />
-            </g>
-
-            <!-- EXTENDED ARM + BLOCKY PISTOL -->
-            <g class="gun-rig">
-              <rect x="168" y="196" width="108" height="42" fill="#0a0a0a" />
-              <polygon points="280,188 310,188 302,244 272,244" fill="#0a0a0a" />
-              <rect x="308" y="192" width="28" height="22" fill="none" stroke="#0a0a0a" stroke-width="5" />
-              <rect x="318" y="194" width="6" height="14" fill="#ff2a00" />
-              <rect x="268" y="198" width="34" height="36" fill="#f6f5f0" stroke="#0a0a0a" stroke-width="5" />
-              <rect x="286" y="208" width="14" height="5" fill="#0a0a0a" />
-              <rect x="286" y="219" width="14" height="5" fill="#0a0a0a" />
-
-              <polygon class="gun-hammer" points="270,146 284,146 290,164 274,164" fill="#ff2a00" />
-              <rect x="280" y="158" width="132" height="34" fill="#0a0a0a" />
-              <rect x="292" y="165" width="4" height="20" fill="#f6f5f0" />
-              <rect x="302" y="165" width="4" height="20" fill="#f6f5f0" />
-              <rect x="412" y="165" width="12" height="20" fill="#0a0a0a" />
-              <rect x="420" y="156" width="8" height="38" fill="#ff2a00" />
-            </g>
-
-            <!-- SIMPLIFIED SWEATING ROBOT -->
-            <g class="robot-rig">
-              <line x1="518" y1="82" x2="518" y2="114" stroke="#0a0a0a" stroke-width="7" />
-              <rect class="antenna-tip" x="510" y="68" width="16" height="16" fill="#ff2a00" />
-
-              <rect x="442" y="114" width="152" height="136" fill="#f6f5f0" stroke="#0a0a0a" stroke-width="7" />
-
-              <polygon points="462,142 504,130 504,138 462,150" fill="#0a0a0a" />
-              <polygon points="532,130 574,142 574,150 532,138" fill="#0a0a0a" />
-
-              <rect x="462" y="154" width="42" height="38" fill="#f6f5f0" stroke="#0a0a0a" stroke-width="5" />
-              <rect x="532" y="154" width="42" height="38" fill="#f6f5f0" stroke="#0a0a0a" stroke-width="5" />
-              <rect x="467" y="169" width="10" height="10" fill="#0a0a0a" />
-              <rect x="537" y="169" width="10" height="10" fill="#0a0a0a" />
-
-              <polyline
-                points="476,220 490,210 504,226 518,210 532,226 546,210 560,220"
-                fill="none"
-                stroke="#0a0a0a"
-                stroke-width="5"
-                stroke-linecap="square"
-                stroke-linejoin="miter"
-              />
-
-              <rect x="500" y="250" width="36" height="20" fill="#0a0a0a" />
-              <rect x="454" y="270" width="128" height="130" fill="#f6f5f0" stroke="#0a0a0a" stroke-width="7" />
-
-              <rect x="408" y="280" width="46" height="20" fill="#0a0a0a" />
-              <rect x="400" y="242" width="24" height="42" fill="#f6f5f0" stroke="#0a0a0a" stroke-width="5" />
-
-              <rect x="582" y="280" width="40" height="20" fill="#0a0a0a" />
-              <rect x="602" y="242" width="24" height="42" fill="#f6f5f0" stroke="#0a0a0a" stroke-width="5" />
-
-              <polygon
-                class="sweat-drop sweat-1"
-                points="612,118 622,134 612,144 602,134"
-                fill="#f6f5f0"
-                stroke="#0a0a0a"
-                stroke-width="4"
-              />
-              <polygon
-                class="sweat-drop sweat-2"
-                points="624,162 634,178 624,188 614,178"
-                fill="#f6f5f0"
-                stroke="#0a0a0a"
-                stroke-width="4"
-              />
-            </g>
-          </svg>
-        </div>
-
-        <div class="stage-timer" aria-hidden="true">
-          <span :key="cycleKey" class="stage-timer-fill" />
-        </div>
-
-        <div class="sneak-strip">
-          <div
-            v-for="(s, idx) in SCENARIOS"
-            :key="idx"
-            class="sneak-item"
-            :class="{ 'is-ghost': idx !== scenarioIndex }"
-            :aria-hidden="idx !== scenarioIndex || undefined"
-          >
-            <p class="sneak-sentence">
-              {{ s.before }}<span class="squiggle">{{ s.hit }}</span>{{ s.after }}
-            </p>
-            <span class="rule-hit">{{ s.rule }}</span>
-          </div>
-        </div>
-      </div>
+      <GavelInterrogation @inspect-rule="inspectRule" />
     </section>
 
-    <!-- 01 / CLI (Full Container Width) -->
+    <!-- CLI (Full Container Width) -->
     <section class="slab-section">
       <div class="sec-head">
-        <div class="sec-eyebrow">
-          <span class="sec-num">01</span>
-          <span class="sec-label">CLI</span>
-        </div>
+        <h2 class="sec-title">CLI</h2>
         <span class="sec-meta">Python 3.11+ · en_core_web_sm bundled</span>
       </div>
 
@@ -325,13 +112,10 @@ onBeforeUnmount(() => {
       </div>
     </section>
 
-    <!-- 02 / AGENT SKILL (Full Container Width, Stacked Below CLI) -->
+    <!-- AGENT SKILL (Full Container Width, Stacked Below CLI) -->
     <section class="slab-section">
       <div class="sec-head">
-        <div class="sec-eyebrow">
-          <span class="sec-num">02</span>
-          <span class="sec-label">Agent Skill</span>
-        </div>
+        <h2 class="sec-title">Agent Skill</h2>
         <span class="sec-meta">Cursor · Claude Code · Codex</span>
       </div>
 
@@ -356,16 +140,13 @@ onBeforeUnmount(() => {
       </div>
     </section>
 
-    <!-- 03 / NOT DUMB REGEX + 35 SYNTAX PATTERNS (Full Container Width) -->
+    <!-- SYNTAX PATTERNS (Full Container Width) -->
     <PatternAtlas ref="atlasRef" />
 
-    <!-- 04 / HOW IT WORKS — Before / After Prose Explaining Occam -->
+    <!-- HOW IT WORKS — Before / After Prose Explaining Occam -->
     <section class="slab-section">
       <div class="sec-head">
-        <div class="sec-eyebrow">
-          <span class="sec-num">04</span>
-          <span class="sec-label">How it works</span>
-        </div>
+        <h2 class="sec-title">How it works</h2>
       </div>
 
       <div class="ba-grid">
@@ -474,13 +255,10 @@ onBeforeUnmount(() => {
       </div>
     </section>
 
-    <!-- 05 / CUSTOMISATION — Repo Tree -> occam.yaml -->
+    <!-- CUSTOMISATION — Repo Tree -> occam.yaml -->
     <section class="slab-section">
       <div class="sec-head">
-        <div class="sec-eyebrow">
-          <span class="sec-num">05</span>
-          <span class="sec-label">Customisation</span>
-        </div>
+        <h2 class="sec-title">Customisation</h2>
         <span class="sec-meta">occam.yaml · inherit · disable · custom rules</span>
       </div>
 
@@ -539,13 +317,10 @@ onBeforeUnmount(() => {
       </div>
     </section>
 
-    <!-- 06 / LOCAL UI — Screenshot + Playground CTA -->
+    <!-- LOCAL UI — Screenshot + Playground CTA -->
     <section class="slab-section">
       <div class="sec-head">
-        <div class="sec-eyebrow">
-          <span class="sec-num">06</span>
-          <span class="sec-label">Local UI</span>
-        </div>
+        <h2 class="sec-title">Local UI</h2>
         <span class="sec-meta">localhost:4747 · live editor + syntax-tree debugger</span>
       </div>
 
