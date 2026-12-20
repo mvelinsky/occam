@@ -33,7 +33,7 @@ from occam.engine import (
     default_rules_dir,
     examples_sidecar_for_rule_file,
 )
-from occam.extract import TextSlot, extract_markdown
+from occam.extract import TextSlot, extract_markdown, extract_ui_markup
 from occam.metrics import compute_span_metrics
 
 ChatCallable = Callable[[list[dict[str, str]], float], str]
@@ -161,6 +161,22 @@ _METRIC_DEFINITIONS: dict[str, str] = {
     "staccato_sents": (
         "count of short (1-5 word) verbless period-separated fragments when an entire slot consists of 2+ "
         "staccato billboard beats with zero finite verbs or imperatives (e.g. 'One platform. Every layer. End to end.' -> staccato_sents=3)"
+    ),
+    "heading_sents": (
+        "count of whitespace-separated sentences inside a heading, title, or button slot "
+        "(e.g. 'Edited footage. CGI unproven.' -> heading_sents=2, while 'Backbone.Collection' -> heading_sents=1)"
+    ),
+    "section_words": (
+        "total non-punctuation word count in the body/subtitle slots following this heading or UI title "
+        "before the next heading/title at the same or higher rank (0 if no body follows)"
+    ),
+    "section_has_code": (
+        "1 if the section under this heading/title contains any fenced code block, indented code block, "
+        "inline backtick code, or <pre>/<code> element, else 0"
+    ),
+    "section_has_media": (
+        "1 if the section under this heading/title contains an image, video, audio, figure, canvas, or iframe "
+        "(e.g. ![alt](img.png), <img>, <video>, #image(...), #figure(...)), else 0"
     ),
     "title_overlap": (
         "number of shared non-stopword content lemmas (nouns, verbs, adjectives) between this UI subtitle "
@@ -365,6 +381,18 @@ def resolve_canonical_slot_kind(spec: RuleSpec) -> tuple[str, str, str]:
             "ui.subtitle",
             "ui",
             "Short UI section/chart card subtitle or description line",
+        )
+    if first == "ui.button":
+        return (
+            "ui.button",
+            "ui",
+            "Interactive CTA button or action link label (e.g. 'Save changes', 'Export CSV')",
+        )
+    if first.startswith("ui.") and "*" not in first:
+        return (
+            first,
+            "ui",
+            f"UI `{first}` microcopy slot",
         )
     if first.startswith("ui."):
         return (
@@ -679,10 +707,14 @@ def _build_slots_for_text(
     paired_title: str | None = None,
     multi_slot_view: bool = False,
 ) -> list[TextSlot]:
-    if concrete_scope == "prose.body" and "\n" in text:
+    if parser_kind == "markdown" and "\n" in text:
         md_slots = extract_markdown(text, "synth_view")
         if md_slots:
             return md_slots
+    if parser_kind == "ui" and "data-occam" in text and "<" in text:
+        ui_slots = extract_ui_markup(text, "synth_view")
+        if ui_slots:
+            return ui_slots
 
     parts = [p.strip() for p in text.split("|") if p.strip()] if multi_slot_view and "|" in text else [text.strip()]
     return [

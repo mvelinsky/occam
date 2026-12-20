@@ -26,6 +26,17 @@ _HEADING_RE = re.compile(r"^(\s*)(#{1,6})\s+(.+?)\s*#*\s*$")
 _LIST_RE = re.compile(r"^(\s*)(?:[-*+]|\d+[.)])\s+(.*)$")
 _INLINE_CODE_RE = re.compile(r"`[^`]+`")
 _MD_LINK_RE = re.compile(r"\[([^\]]+)\]\([^)]+\)")
+_MD_STANDALONE_IMAGE_RE = re.compile(r"^!\[[^\]]*\]\([^)]+\)$|^!\[[^\]]*\]\[[^\]]*\]$")
+_MD_MEDIA_RE = re.compile(
+    r"!\[[^\]]*\]\s*[\(\[]"
+    r"|<(?:img|video|picture|audio|figure|iframe|canvas|embed|source|Image|Video)\b"
+    r"|\]\([^)\s]+\.(?:png|jpe?g|gif|webp|avif|svg|mp4|webm|mov|m4v|ogg|mp3|wav)(?:[?#][^)]*)?\)",
+    re.IGNORECASE,
+)
+_TYP_MEDIA_RE = re.compile(r"#(?:image|figure|video)\s*\(")
+_TYP_CODE_RE = re.compile(r"```|`[^`]+`|#raw\s*\(")
+_UI_MEDIA_TAG_RE = re.compile(r"<(?:img|video|picture|audio|iframe|canvas|embed|Image|Video)\b")
+_UI_CODE_TAG_RE = re.compile(r"<(?:pre|code)\b")
 _HTML_COMMENT_RE = re.compile(r"<!--[\s\S]*?-->")
 
 
@@ -65,6 +76,16 @@ def extract_markdown(content: str, file_path: str) -> list[TextSlot]:
     in_fence = False
     fence_marker = ""
     para_lines: list[tuple[int, int, str]] = []
+    active_headings: list[TextSlot] = []
+    in_list = False
+
+    def mark_section_code() -> None:
+        for h in active_headings:
+            h.meta["has_code"] = 1
+
+    def mark_section_media() -> None:
+        for h in active_headings:
+            h.meta["has_media"] = 1
 
     def flush_para() -> None:
         nonlocal para_lines
@@ -74,6 +95,10 @@ def extract_markdown(content: str, file_path: str) -> list[TextSlot]:
         raw = " ".join(part.strip() for _, _, part in para_lines).strip()
         para_lines = []
         if raw:
+            if _INLINE_CODE_RE.search(raw):
+                mark_section_code()
+            if _MD_MEDIA_RE.search(raw):
+                mark_section_media()
             slots.append(
                 TextSlot(
                     text=raw,
@@ -96,6 +121,8 @@ def extract_markdown(content: str, file_path: str) -> list[TextSlot]:
             marker = fence_match.group(1)[0]
             if not in_fence:
                 flush_para()
+                in_list = False
+                mark_section_code()
                 in_fence = True
                 fence_marker = marker
             elif marker == fence_marker:
@@ -108,33 +135,49 @@ def extract_markdown(content: str, file_path: str) -> list[TextSlot]:
         stripped = raw_line.strip()
         if not stripped or stripped.startswith("<!--"):
             flush_para()
+            in_list = False
             continue
+
+        if _MD_STANDALONE_IMAGE_RE.match(stripped):
+            flush_para()
+            in_list = False
+            mark_section_media()
+            continue
+
+        if _MD_MEDIA_RE.search(raw_line):
+            mark_section_media()
 
         heading_match = _HEADING_RE.match(raw_line)
         if heading_match:
             flush_para()
+            in_list = False
             indent, hashes, title_text = heading_match.groups()
-            col = len(indent) + len(hashes) + 2
-            slots.append(
-                TextSlot(
-                    text=title_text,
-                    clean_text=_mask_markdown_inline(title_text),
-                    scope="prose.heading",
-                    file=file_path,
-                    line=line_no,
-                    col=col,
-                    parser="markdown",
-                    meta={"level": len(hashes)},
-                )
+            lvl = len(hashes)
+            col = len(indent) + lvl + 2
+            h_slot = TextSlot(
+                text=title_text,
+                clean_text=_mask_markdown_inline(title_text),
+                scope="prose.heading",
+                file=file_path,
+                line=line_no,
+                col=col,
+                parser="markdown",
+                meta={"level": lvl},
             )
+            slots.append(h_slot)
+            active_headings = [h for h in active_headings if int(h.meta.get("level", 1)) < lvl]
+            active_headings.append(h_slot)
             continue
 
         list_match = _LIST_RE.match(raw_line)
         if list_match:
             flush_para()
+            in_list = True
             indent, item_text = list_match.groups()
             col = raw_line.find(item_text) + 1 if item_text else len(indent) + 1
             if item_text.strip():
+                if _INLINE_CODE_RE.search(item_text):
+                    mark_section_code()
                 slots.append(
                     TextSlot(
                         text=item_text.strip(),
@@ -148,6 +191,9 @@ def extract_markdown(content: str, file_path: str) -> list[TextSlot]:
                     )
                 )
             continue
+
+        if not in_list and not para_lines and (raw_line.startswith("    ") or raw_line.startswith("\t")):
+            mark_section_code()
 
         first_non_space = len(raw_line) - len(raw_line.lstrip()) + 1
         para_lines.append((line_no, first_non_space, raw_line))
@@ -405,6 +451,20 @@ def extract_typst(content: str, file_path: str) -> list[TextSlot]:
     flush_para()
     combined = [*extracted_meta_slots, *slots]
     combined.sort(key=lambda s: (s.line, s.col))
+    raw_typ_lines = content.splitlines()
+    typ_headings = [s for s in combined if s.scope == "prose.heading"]
+    for idx_h, h_slot in enumerate(typ_headings):
+        h_lvl = int(h_slot.meta.get("level", 1))
+        end_ln = len(raw_typ_lines)
+        for nxt in typ_headings[idx_h + 1 :]:
+            if int(nxt.meta.get("level", 1)) <= h_lvl:
+                end_ln = nxt.line - 1
+                break
+        sec_slice = "\n".join(raw_typ_lines[h_slot.line : end_ln])
+        if _TYP_CODE_RE.search(sec_slice):
+            h_slot.meta["has_code"] = 1
+        if _TYP_MEDIA_RE.search(sec_slice):
+            h_slot.meta["has_media"] = 1
     return combined
 
 
@@ -517,6 +577,12 @@ def extract_ui_markup(
         else:
             paired = None
 
+        tag_lower = match.group("tag").lower()
+        ui_meta = (
+            {"level": int(tag_lower[1])}
+            if scope in {"ui.title", "ui.heading"} and tag_lower in {"h1", "h2", "h3", "h4", "h5", "h6"}
+            else {}
+        )
         slots.append(
             TextSlot(
                 text=text,
@@ -527,8 +593,25 @@ def extract_ui_markup(
                 col=col,
                 parser="ui",
                 paired_title=paired,
+                meta=ui_meta,
             )
         )
+
+    src_lines = cleaned_source.splitlines()
+    ui_titles = [s for s in slots if s.scope in {"ui.title", "ui.heading"}]
+    for idx_t, t_slot in enumerate(ui_titles):
+        has_lvl = "level" in t_slot.meta
+        t_lvl = int(t_slot.meta["level"]) if has_lvl else 0
+        end_ln = len(src_lines)
+        for nxt in ui_titles[idx_t + 1 :]:
+            if not has_lvl or "level" not in nxt.meta or int(nxt.meta["level"]) <= t_lvl:
+                end_ln = nxt.line - 1
+                break
+        sec_markup = "\n".join(src_lines[max(t_slot.line - 1, 0) : end_ln])
+        if _UI_MEDIA_TAG_RE.search(sec_markup):
+            t_slot.meta["has_media"] = 1
+        if _UI_CODE_TAG_RE.search(sec_markup):
+            t_slot.meta["has_code"] = 1
 
     return slots
 

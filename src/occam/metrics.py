@@ -9,49 +9,120 @@ from typing import Any
 import occam.dsl  # noqa: F401 — registers Token._ semantic/grammar extensions
 
 
+_ABBREV_BEATS = frozenset(
+    {
+        "e.g", "i.e", "vs", "etc", "fig", "sec", "dr", "mr", "mrs", "ms",
+        "prof", "inc", "ltd", "co", "st", "no", "vol", "approx", "cf",
+    }
+)
+
+
+def _split_period_beats(span: Any) -> list[Any]:
+    beats: list[Any] = []
+    start = 0
+    toks = list(span)
+    for idx, t in enumerate(toks):
+        if t.text == "." and (idx == len(toks) - 1 or bool(t.whitespace_)):
+            prev_words = [x for x in toks[start:idx] if not x.is_punct and not x.is_space]
+            if prev_words and prev_words[-1].lower_.rstrip(".") in _ABBREV_BEATS:
+                continue
+            if len(prev_words) == 1 and prev_words[0].like_num:
+                continue
+            beats.append(span[start : idx + 1])
+            start = idx + 1
+    if start < len(toks):
+        rem = span[start:]
+        if any(not x.is_punct and not x.is_space for x in rem):
+            beats.append(rem)
+    return beats
+
+
+def _verbless_beat_words(beat: Any, *, allow_trailing_unpunctuated: bool = False) -> list[Any] | None:
+    txt = beat.text.strip()
+    if not txt:
+        return None
+    if not allow_trailing_unpunctuated and not txt.endswith("."):
+        return None
+    if txt[-1] in {"?", ":", ";", "!"}:
+        return None
+    w = [t for t in beat if not t.is_punct and not t.is_space]
+    if not (1 <= len(w) <= 5):
+        return None
+    if any(t.pos_ in {"VERB", "AUX"} and t.tag_ in {"VBD", "VBP", "VBZ", "MD"} for t in w):
+        return None
+    if beat.root.pos_ in {"VERB", "AUX"} and beat.root.tag_ == "VB":
+        return None
+    if w[-1].like_num or (len(w) == 1 and any(ch.isdigit() for ch in w[0].text)):
+        return None
+    return w
+
+
 def _compute_staccato_sents(span: Any, word_count: int) -> int:
-    """Count sentences when a whole slot is 2+ short, verbless billboard fragments."""
+    """Count sentences when a slot is 2+ short verbless billboard beats (or 2+ beats + short payoff)."""
     if word_count > 20 or "." not in span.text:
         return 0
 
     sents = [s for s in span.sents if any(not t.is_punct and not t.is_space for t in s)]
-    if len(sents) < 2:
+    units = sents if len(sents) >= 3 else _split_period_beats(span)
+    if len(units) < 2:
         return 0
 
-    sent_words: list[list[Any]] = []
-    for idx, sent in enumerate(sents):
-        txt = sent.text.strip()
-        if idx < len(sents) - 1:
-            if not txt.endswith("."):
-                return 0
-        elif txt[-1] in {"?", ":", ";", "!"}:
-            return 0
+    all_verbless: list[list[Any]] = []
+    all_ok = True
+    for idx, u in enumerate(units):
+        w = _verbless_beat_words(u, allow_trailing_unpunctuated=(idx == len(units) - 1))
+        if w is None:
+            all_ok = False
+            break
+        all_verbless.append(w)
 
-        w = [t for t in sent if not t.is_punct and not t.is_space]
-        if not (1 <= len(w) <= 5):
+    if all_ok:
+        if len(all_verbless) >= 3:
+            return len(all_verbless) if sum(1 for w in all_verbless if len(w) >= 2) >= 2 else 0
+        w1, w2 = all_verbless
+        if len(w1) < 2 or len(w2) < 2:
             return 0
-        if any(t.pos_ in {"VERB", "AUX"} and t.tag_ in {"VBD", "VBP", "VBZ", "MD"} for t in w):
-            return 0
-        if sent.root.pos_ in {"VERB", "AUX"} and sent.root.tag_ == "VB":
-            return 0
-        if w[-1].like_num or (len(w) == 1 and any(ch.isdigit() for ch in w[0].text)):
-            return 0
-        sent_words.append(w)
+        lead1, lead2 = w1[0], w2[0]
+        has_slogan_lead = bool(lead1._.is_slogan_lead or lead2._.is_slogan_lead)
+        has_parallel_lead = (
+            lead1.lower_ == lead2.lower_
+            or (lead1.pos_ == lead2.pos_ and lead1.pos_ in {"DET", "NUM", "ADP", "ADJ"})
+            or (lead1.tag_ == lead2.tag_ == "VBN")
+        )
+        return 2 if (has_slogan_lead or has_parallel_lead) else 0
 
-    if len(sent_words) >= 3:
-        return len(sent_words) if sum(1 for w in sent_words if len(w) >= 2) >= 2 else 0
+    # Also catch 2+ leading 2–4 word verbless beats followed by a short payoff sentence
+    # (e.g. "18 elements. true or false. discover where you actually stand.")
+    beats = _split_period_beats(span)
+    if len(beats) >= 3:
+        frag_beats: list[list[Any]] = []
+        for b in beats[:-1]:
+            w = _verbless_beat_words(b, allow_trailing_unpunctuated=False)
+            if w is None or not (2 <= len(w) <= 4):
+                break
+            frag_beats.append(w)
+        if len(frag_beats) >= 2:
+            w_last = [t for t in beats[-1] if not t.is_punct and not t.is_space]
+            if 1 <= len(w_last) <= 8 and beats[-1].text.strip()[-1] not in {"?", ":", ";"}:
+                return len(frag_beats)
 
-    w1, w2 = sent_words
-    if len(w1) < 2 or len(w2) < 2:
-        return 0
-    lead1, lead2 = w1[0], w2[0]
-    has_slogan_lead = bool(lead1._.is_slogan_lead or lead2._.is_slogan_lead)
-    has_parallel_lead = (
-        lead1.lower_ == lead2.lower_
-        or (lead1.pos_ == lead2.pos_ and lead1.pos_ in {"DET", "NUM", "ADP", "ADJ"})
-        or (lead1.tag_ == lead2.tag_ == "VBN")
-    )
-    return 2 if (has_slogan_lead or has_parallel_lead) else 0
+    return 0
+
+
+def _compute_heading_sents(span: Any) -> int:
+    """Count whitespace-separated sentences inside a heading, title, or button slot."""
+    sents = [s for s in span.sents if any(not t.is_punct and not t.is_space for t in s)]
+    if len(sents) <= 1:
+        return len(sents)
+    count = 1
+    for idx in range(len(sents) - 1):
+        non_space = [t for t in sents[idx] if not t.is_space]
+        if not non_space:
+            continue
+        last_tok = non_space[-1]
+        if last_tok.text in {".", "!", "?"} and bool(last_tok.whitespace_):
+            count += 1
+    return count
 
 
 def _subtree_depth(token: Any) -> int:
@@ -67,6 +138,9 @@ def compute_span_metrics(
     paired_title_doc: Any | None = None,
     view_lemma_counts: Counter[str] | None = None,
     view_word_counts: Counter[str] | None = None,
+    section_words: int = 0,
+    section_has_code: int = 0,
+    section_has_media: int = 0,
 ) -> dict[str, int | float]:
     words = [t for t in span if not t.is_punct and not t.is_space]
     word_count = len(words)
@@ -199,6 +273,10 @@ def compute_span_metrics(
         "person_whiplash": person_whiplash,
         "same_noun_count": same_noun_count,
         "staccato_sents": _compute_staccato_sents(span, word_count),
+        "heading_sents": _compute_heading_sents(span),
+        "section_words": section_words,
+        "section_has_code": section_has_code,
+        "section_has_media": section_has_media,
         "title_overlap": title_overlap,
         "_view_lemmas": view_lemma_counts or Counter(),  # type: ignore[dict-item]
         "_view_words": view_word_counts or Counter(),  # type: ignore[dict-item]

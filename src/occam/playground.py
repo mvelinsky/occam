@@ -20,7 +20,7 @@ from spacy.matcher import DependencyMatcher
 
 from occam.config import occam_root_dir
 from occam.dsl import compile_tree_dsl, describe_token_aliases
-from occam.engine import CompiledRule, OccamEngine
+from occam.engine import CompiledRule, OccamEngine, normalize_all_caps_for_nlp
 from occam.extract import (
     TextSlot,
     _clean_ui_text,
@@ -318,14 +318,40 @@ class Playground:
                 except ValueError as exc:
                     dsl_error = str(exc)
 
-            doc = self.nlp(stripped)
+            explain_src = stripped
+            sec_words = 0
+            sec_has_code = 0
+            sec_has_media = 0
+            if stripped.startswith("#") and "\n" in stripped:
+                md_slots = extract_markdown(stripped, "explain.md")
+                if md_slots and md_slots[0].scope == "prose.heading":
+                    explain_src = md_slots[0].clean_text
+                    sec_has_code = int(md_slots[0].meta.get("has_code", 0))
+                    sec_has_media = int(md_slots[0].meta.get("has_media", 0))
+                    for s in md_slots[1:]:
+                        if s.scope == "prose.heading" and int(s.meta.get("level", 1)) <= int(
+                            md_slots[0].meta.get("level", 1)
+                        ):
+                            break
+                        if s.scope != "prose.heading":
+                            s_doc = self.nlp(normalize_all_caps_for_nlp(s.clean_text))
+                            sec_words += sum(1 for t in s_doc if not t.is_punct and not t.is_space)
+
+            norm_stripped = normalize_all_caps_for_nlp(explain_src)
+            doc = self.nlp(norm_stripped)
             span = doc[:]
-            title_doc = self.nlp(paired_title) if paired_title else None
-            metrics = compute_span_metrics(span, paired_title_doc=title_doc)
+            title_doc = self.nlp(normalize_all_caps_for_nlp(paired_title)) if paired_title else None
+            metrics = compute_span_metrics(
+                span,
+                paired_title_doc=title_doc,
+                section_words=sec_words,
+                section_has_code=sec_has_code,
+                section_has_media=sec_has_media,
+            )
             tokens = [
                 {
                     "i": t.i,
-                    "text": t.text,
+                    "text": explain_src[t.idx : t.idx + len(t.text)],
                     "ws": t.whitespace_,
                     "lemma": t.lemma_,
                     "pos": t.pos_,
@@ -346,7 +372,13 @@ class Playground:
                     spec = c.spec
                     entry: dict[str, Any] = {"group": group_name}
                     s_doc = target_span.as_doc()
-                    t_metrics = compute_span_metrics(target_span, paired_title_doc=title_doc)
+                    t_metrics = compute_span_metrics(
+                        target_span,
+                        paired_title_doc=title_doc,
+                        section_words=sec_words,
+                        section_has_code=sec_has_code,
+                        section_has_media=sec_has_media,
+                    )
                     if c.matcher is not None:
                         matches = c.matcher(s_doc)
                         ids = sorted({target_span.start + idx for _, m_ids in matches for idx in m_ids})
@@ -414,11 +446,18 @@ class Playground:
                 if not any(not t.is_space for t in s_doc):
                     continue
                 s_span = s_doc[:]
-                s_metrics_raw = compute_span_metrics(s_span, paired_title_doc=title_doc)
+                s_metrics_raw = compute_span_metrics(
+                    s_span,
+                    paired_title_doc=title_doc,
+                    section_words=sec_words,
+                    section_has_code=sec_has_code,
+                    section_has_media=sec_has_media,
+                )
+                sent_char_start = sent.start_char
                 s_tokens = [
                     {
                         "i": t.i,
-                        "text": t.text,
+                        "text": explain_src[sent_char_start + t.idx : sent_char_start + t.idx + len(t.text)],
                         "ws": t.whitespace_,
                         "lemma": t.lemma_,
                         "pos": t.pos_,
@@ -437,7 +476,7 @@ class Playground:
                 )
                 sentences.append(
                     {
-                        "text": sent.text.strip(),
+                        "text": explain_src[sent.start_char : sent.end_char].strip(),
                         "root": s_span.root.i,
                         "tokens": s_tokens,
                         "metrics": {k: v for k, v in s_metrics_raw.items() if not k.startswith("_")},

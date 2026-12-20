@@ -449,8 +449,9 @@ export function EvalsSection() {
 export function EvalsSection() {
   return (
     <section>
-      <h2 data-occam="title">Fix your struggling agents</h2>
+      <h2 data-occam="title">Agent failure hotspots</h2>
       <p data-occam="subtitle">Pass-rate gain after recommendations</p>
+      <button data-occam="button">Fix struggling agents</button>
     </section>
   );
 }
@@ -934,6 +935,193 @@ def test_trailing_as_clause_and_playground_ui_bundle() -> None:
     assert any(c["group"] == "after" for c in rules_by_id["prose.negation-do-micdrop"]["conditions"])
     exp = pg.explain("New support tickets are assigned as they arrive.", rule_id="prose.trailing-as-clause")
     assert any(c["passed"] and c.get("tokens") for c in exp["conditions"])
+
+
+def test_skinny_bob_ui_titles_buttons_and_neighbor_section_words(capsys) -> None:
+    # 1. Screaming ALL-CAPS scrollytelling titles (clauses, polar questions, imperatives, pronouns, telegrams)
+    bad_titles = [
+        "LOOK JUST ABOVE THE EYE",
+        "WAS THE BLINK REUSED?",
+        "THE SECOND CHANGE LASTS LONGER",
+        "CAN WE TEST THE WALK?",
+        "THE POSE CHANGES",
+        "ISOLATE WHAT CHANGES",
+        "100 IMAGES MAKE 99 CHANGES",
+        "DO THE PATTERNS MATCH?",
+        "I COMPARED EVERY CHANGE",
+        "ALL 99 MATCHED IN ORDER",
+        "SHIFT ONE SEQUENCE",
+        "THE TIMING MATTERS",
+        "THE MATCH DROPS TO NEAR ZERO",
+        "THE GRAIN MOVES IN SYNC",
+        "EDITED FOOTAGE. CGI UNPROVEN.",
+        "WICK ANGRY. DOG DIED. WICK REVENGE. WICK HURT. ASSASINS EVERYWHERE",
+    ]
+    sm_eng = OccamEngine(model_name="en_core_web_sm", config_path=Path(__file__).resolve().parents[1] / "occam.yaml")
+    for title in bad_titles:
+        tsx = f'<h2 data-occam="title">{title}</h2>\n'
+        slots = extract_ui_markup(tsx, "Slide.tsx")
+        for label, eng in [("trf", ENGINE), ("sm", sm_eng)]:
+            findings = eng.check_slots(slots)
+            assert findings, f"[{label}] Expected UI title {title!r} to be flagged"
+            # Original ALL-CAPS slice must be preserved in Finding.matched_text
+            assert findings[0].matched_text == findings[0].matched_text.upper()
+
+    # Clean standalone noun-phrase titles, dotted API names, and parenthesized versions pass
+    clean_titles = [
+        "A CLUE IN THE GRAIN",
+        "Blink duration delta",
+        "Backbone.Collection",
+        "Development Version (1.4.0)",
+    ]
+    for title in clean_titles:
+        tsx = f'<h2 data-occam="title">{title}</h2>\n'
+        assert ENGINE.check_slots(extract_ui_markup(tsx, "Clean.tsx")) == [], f"Unexpected hit on {title!r}"
+
+    # 2. Neighbor-aware `prose.vague-count-heading` (`<50` words) + `prose.heading-over-short-section` (`>3` words on `<40` words)
+    pic5_stacked_ui = """
+<section>
+  <h2 data-occam="title">A CLUE IN THE GRAIN</h2>
+  <h3 data-occam="title">TWO DIFFERENT SCENES</h3>
+  <p data-occam="subtitle">Aligned 100 deduplicated frames per upload.</p>
+</section>
+"""
+    pic5_hits = [(f.matched_text, f.rule_id) for f in ENGINE.check_slots(extract_ui_markup(pic5_stacked_ui, "Pic5.tsx"))]
+    assert pic5_hits == [
+        ("A CLUE IN THE GRAIN", "prose.heading-over-short-section"),
+        ("TWO DIFFERENT SCENES", "prose.vague-count-heading"),
+    ]
+
+    long_body_md = (
+        "## Two different scenes\n\n"
+        "The first sequence records the seated studio subject under overhead tungsten illumination "
+        "with fixed focal length optics across one hundred consecutive deduplicated frames. "
+        "The second sequence records the outdoor crash site footage under handheld camera motion "
+        "with heavier compression artifacts, wider dynamic range clipping, and independent shutter timing "
+        "sampled across the full duration of the archival transfer.\n"
+    )
+    assert ENGINE.check_slots(extract_markdown(long_body_md, "long.md")) == []
+
+    # 3-word headings pass under <40 words; 4+ word headings fail on pure prose <40 words UNLESS section contains code
+    three_word_short_md = (
+        "## Scene pair comparison\n\n"
+        "Aligned 100 deduplicated frames per upload.\n"
+    )
+    assert ENGINE.check_slots(extract_markdown(three_word_short_md, "three.md")) == []
+
+    short_pure_prose_md = (
+        "## Comparison across archival transfers\n\n"
+        "Aligned 100 deduplicated frames per upload.\n"
+    )
+    assert [f.rule_id for f in ENGINE.check_slots(extract_markdown(short_pure_prose_md, "short.md"))] == [
+        "prose.heading-over-short-section"
+    ]
+
+    short_with_fenced_code_md = (
+        "## 3 types of agent actions\n\n"
+        "Aligned 100 deduplicated frames per upload:\n\n"
+        "```bash\n"
+        "occam check --strict README.md\n"
+        "```\n"
+    )
+    assert ENGINE.check_slots(extract_markdown(short_with_fenced_code_md, "fenced.md")) == []
+
+    short_with_inline_code_md = (
+        "## Comparison across archival transfers\n\n"
+        "Aligned 100 deduplicated frames with `occam check`.\n"
+    )
+    assert ENGINE.check_slots(extract_markdown(short_with_inline_code_md, "inline_code.md")) == []
+
+    # Media (images, videos, figures) in Markdown, Typst, and UI also invalidates `prose.heading-over-short-section`
+    short_with_image_md = (
+        "## Comparison across archival transfers\n\n"
+        "Aligned 100 deduplicated frames per upload.\n\n"
+        "![Frame alignment heatmap](frames.png)\n"
+    )
+    assert ENGINE.check_slots(extract_markdown(short_with_image_md, "image.md")) == []
+
+    short_with_video_md = (
+        "## Comparison across archival transfers\n\n"
+        "Aligned 100 deduplicated frames per upload.\n\n"
+        '<video src="/clips/blink.mp4" controls></video>\n'
+    )
+    assert ENGINE.check_slots(extract_markdown(short_with_video_md, "video.md")) == []
+
+    short_with_figure_typ = (
+        "= Comparison across archival transfers\n\n"
+        "Aligned 100 deduplicated frames per upload.\n\n"
+        '#figure(image("frames.svg"), caption: [Frame alignment heatmap])\n'
+    )
+    assert ENGINE.check_slots(extract_typst(short_with_figure_typ, "media.typ")) == []
+
+    short_with_video_ui = """
+<section>
+  <h2 data-occam="title">Comparison across archival transfers</h2>
+  <p data-occam="subtitle">100 deduplicated frames per upload</p>
+  <video src="/clips/blink.mp4" controls />
+</section>
+"""
+    assert ENGINE.check_slots(extract_ui_markup(short_with_video_ui, "VideoSlide.tsx")) == []
+
+    # 4. Quiz-hero slop pair ("Where do you land? / 18 elements. true or false. discover where you actually stand.")
+    quiz_slop_ui = """
+<header>
+  <h1 data-occam="title">Where do you land?</h1>
+  <p data-occam="subtitle">18 elements. true or false. discover where you actually stand.</p>
+</header>
+"""
+    quiz_slop_md = (
+        "## Where do you land?\n\n"
+        "18 elements. true or false. discover where you actually stand.\n"
+    )
+    for label, eng in [("trf", ENGINE), ("sm", sm_eng)]:
+        ui_quiz_rules = [f.rule_id for f in eng.check_slots(extract_ui_markup(quiz_slop_ui, "Quiz.tsx"))]
+        assert "ui.clause-or-punchline-in-title" in ui_quiz_rules, label
+        assert "prose.heading-pronoun-or-clause" in ui_quiz_rules, label
+        assert "prose.heading-over-short-section" in ui_quiz_rules, label
+        assert "ui.no-clauses-in-subtitle" in ui_quiz_rules, label
+        assert "prose.staccato-slogan" in ui_quiz_rules, label
+
+        md_quiz_rules = [f.rule_id for f in eng.check_slots(extract_markdown(quiz_slop_md, "quiz.md"))]
+        assert "prose.heading-pronoun-or-clause" in md_quiz_rules, label
+        assert "prose.heading-over-short-section" in md_quiz_rules, label
+        assert "prose.staccato-slogan" in md_quiz_rules, label
+
+    # 3. KPI spelled-out `One` vs digit `1`, plus first-class `data-occam="button"`
+    kpi_bad = '<span data-occam="kpi">One square per pair of changes.</span>\n'
+    kpi_good = '<span data-occam="kpi">1 square per pair</span>\n'
+    assert {f.rule_id for f in ENGINE.check_slots(extract_ui_markup(kpi_bad, "Kpi.tsx"))} == {
+        "ui.digits-not-prose-quantifiers"
+    }
+    assert ENGINE.check_slots(extract_ui_markup(kpi_good, "Kpi.tsx")) == []
+
+    clean_buttons = """
+<div>
+  <button data-occam="button">Save changes</button>
+  <button data-occam="button">Fix struggling agents</button>
+  <a data-occam="button">Open Playground →</a>
+</div>
+"""
+    assert ENGINE.check_slots(extract_ui_markup(clean_buttons, "Buttons.tsx")) == []
+
+    for bad_btn in [
+        "Click here to save changes",
+        "Please confirm your workspace",
+        "Save changes and notify every workspace member",
+        "Save draft. Publish later.",
+    ]:
+        btn_hits = {
+            f.rule_id
+            for f in ENGINE.check_slots(extract_ui_markup(f'<button data-occam="button">{bad_btn}</button>\n', "B.tsx"))
+        }
+        assert "ui.button-bloated-copy" in btn_hits, f"Expected button {bad_btn!r} to trigger ui.button-bloated-copy"
+
+    # CLI inline `button:` shorthand
+    assert cli_main(["--no-daemon", "button: Click here to save changes"]) == 1
+    assert "[ui.button-bloated-copy]" in capsys.readouterr().out
+    assert cli_main(["--no-daemon", "button: Save changes"]) == 0
+    capsys.readouterr()
+
 
 
 

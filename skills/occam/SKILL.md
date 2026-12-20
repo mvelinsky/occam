@@ -62,7 +62,7 @@ Prints the matched parser, active rulepacks, and every extracted `line:col [scop
 occam explain "Each new model produces fewer of them, and the ones that remain are harder to spot by eye."
 ```
 
-Prints the `spaCy` dependency tree, Occam DSL token aliases (`{root, finite_verb, noun, relative_clause, ...}`), and all sentence/slot metrics (`words`, `clauses`, `coord_clauses`, `tricolons`, `colon_list_items`, `person_whiplash`, `same_noun_count`, `staccato_sents`, etc.). Run before writing or debugging YAML rules.
+Prints the `spaCy` dependency tree, Occam DSL token aliases (`{root, finite_verb, noun, relative_clause, ...}`), and all sentence/slot metrics (`words`, `clauses`, `coord_clauses`, `tricolons`, `colon_list_items`, `person_whiplash`, `same_noun_count`, `staccato_sents`, `heading_sents`, `section_words`, `section_has_code`, etc.). Run before writing or debugging YAML rules.
 
 ### 4. List rules and pre-verified examples (`rules`)
 
@@ -99,10 +99,10 @@ occam model stop
 1. **Tag UI files first** — run `occam parse <file>`. If `0 slot(s)` are extracted, tag microcopy elements with `data-occam` using the `occam-ui-tagging` skill.
 2. **Lint strictly** — run `occam check --strict <target>`.
 3. **Rewrite findings** — apply each finding's `razor` hint while preserving every fact, number, and caveat.
-   - **Headings** — collapse chatty clauses, pronouns, comma-detached trailers (`Architecture, at a glance`), and multi-period slogans into 1–3 standalone nouns.
+   - **Headings** — collapse chatty clauses, pronouns, comma-detached trailers (`Architecture, at a glance`), multi-sentence slogans (`Edited footage. CGI unproven.`), and vague count headings over short sections (`Two different scenes`) into 1–3 standalone nouns.
    - **Prose body** — split centipede `, and` chains, cut trailing `, the way ...` analogies, replace pantomime `as it/they <verb>` tails (`as they arrive`) with single adverbs (`automatically`), turn 3-item post-colon lists into vertical bullets, collapse staccato slogans (`One platform. Every layer. End to end.`), restore missing verbs in copula-dropped `Every/Each/All` fragments (`Every process visible.`), merge `<Noun> you <verb>.` echo pairs (`People you know. Context you keep.`) and two-sentence negation mic-drops (`Ideas don't X. Products do.`), delete woodworker idioms (`by eye`), drop RLHF closers (`, and you decide...`), and keep consistent grammatical person.
    - **Typst papers** — cut meta-signposting (`In this section we...`), collapse double hedges (`might possibly` to `may`), and keep figure captions to noun phrases.
-   - **UI microcopy** — use `[digits] [noun]` in KPIs (`0 failures`), delete verb/clause subtitles or fold qualifiers into the title (`(UTC)`), delete filter/click mansplaining, and strip repeated `Every ...` chrome.
+   - **UI microcopy** — keep `title` slots to standalone noun/gerund phrases (`Pose shift`, not `The pose changes` or `Shift one sequence`), put action verbs in 1–4 words on `data-occam="button"` (`Save changes`, never `Click here to...`), use `[digits] [noun]` in KPIs (`0 failures`, `1 square per pair`), delete verb/clause subtitles or fold qualifiers into the title (`(UTC)`), delete filter/click mansplaining, and strip repeated `Every ...` chrome.
 4. **Re-verify** — run `occam check --strict <target>` again until output is `✓ 0 findings. Razor clean.`
 
 ## Optional Repo Configuration (`occam.yaml`)

@@ -3,14 +3,14 @@
 
 rules:
   - id: prose.heading-pronoun-or-clause
-    scope: [prose.heading]
+    scope: [prose.heading, ui.title, ui.heading]
     severity: error
     any:
-      - tree: "'they|them|their|it|its|this|that|these|those|we|you'"
+      - tree: "'i|me|mine|we|us|our|ours|you|they|them|their|theirs|it|its|this|that|these|those'"
       - tree: "wh_word"
       - tree: "subordinator"
       - metric: "words > 6 and finite_verbs >= 1"
-    message: "Headings belong in a Table of Contents: use standalone nouns, not pronouns ('Where they disagree') or chatty clauses."
+    message: "Headings belong in a Table of Contents: use standalone nouns, not pronouns ('Where they disagree', 'Can we test the walk?') or chatty clauses."
     fix: "Collapse to 1–3 concrete nouns (e.g. 'Differences', 'Architecture', 'Limits')."
 
   - id: prose.heading-comma-aside
@@ -295,6 +295,32 @@ rules:
     tree: "verb .. 'as' < lexical_verb+noun_starved_verb+subordinate_clause >nsubj 'it|they'"
     message: "Pantomime 'as it/they <verb>' tail ('assigned as they arrive', 'logged as they happen') stages a 3-word puppet clause instead of using one adverb."
     fix: "Replace the 'as it/they <verb>' clause with a single adverb or modifier ('automatically', 'live', 'at runtime')."
+
+  - id: prose.multi-sentence-heading
+    scope: [prose.heading, ui.title, ui.heading]
+    level: slot
+    severity: error
+    metric: "heading_sents >= 2"
+    message: "Multi-sentence heading ('Edited footage. CGI unproven.') packs a two-part slogan or telegram into a single title."
+    fix: "Collapse into one noun phrase ('Edited footage without proven CGI') or move the second claim into body text."
+
+  - id: prose.vague-count-heading
+    scope: [prose.heading, ui.title, ui.heading]
+    severity: warning
+    all:
+      - metric: "section_words < 50"
+      - tree: "noun+root (>nummod number) (>amod 'different|separate|distinct|various|key|main|simple|core|basic|major')"
+      - not_tree: "noun+root >prep 'of'"
+    message: "Vague '[number] different/key [nouns]' heading ('Two different scenes', 'Three key takeaways') over a short blurb states a count without naming the subject."
+    fix: "Name the concrete items ('Skinny Bob vs. Crash Scene') or specify what is counted ('3 types of agent actions')."
+
+  - id: prose.heading-over-short-section
+    scope: [prose.heading, ui.title, ui.heading]
+    level: slot
+    severity: warning
+    metric: "words > 3 and section_words > 0 and section_words < 40 and section_has_code == 0 and section_has_media == 0"
+    message: "4+ word heading over a tiny (<40-word) prose-only blurb ('A clue in the grain') inflates a stub or bullet point into a full section."
+    fix: "Shorten the heading to 1–3 words ('Grain clue', 'Blink lag'), expand the section past 40 words, or collapse stub sections into a bullet list."
 
 
 

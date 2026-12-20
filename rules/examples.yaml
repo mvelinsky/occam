@@ -3,10 +3,10 @@
 
 examples:
   prose.heading-pronoun-or-clause:
-    rule_hash: 5dd92335790e
+    rule_hash: d4bdedcc37c9
     items:
     - bad: Where they disagree about system architecture
-      good: Disagreements
+      good: Architecture disagreements
       matched_text: they
   prose.inanimate-habit:
     rule_hash: e06c25f6a2e8
@@ -119,11 +119,11 @@ examples:
       good: 0 rejections
       matched_text: rejected by
   ui.digits-not-prose-quantifiers:
-    rule_hash: 4d2f2a4a3705
+    rule_hash: 09625e24dee9
     items:
-    - bad: None of the API calls failed during the test run
-      good: 0 API call failures
-      matched_text: None
+    - bad: One square per pair of changes
+      good: 1 square per pair
+      matched_text: One
   ui.no-clauses-in-subtitle:
     rule_hash: 9292368498b2
     items:
@@ -180,11 +180,11 @@ examples:
       good: Improvement on the same task after recommendations are applied
       matched_text: ', before and after'
   ui.clause-or-punchline-in-title:
-    rule_hash: b75a23ddb545
+    rule_hash: 7aef2f957272
     items:
-    - bad: Find where your agents struggle, and fix it
-      good: Fix your struggling agents
-      matched_text: where
+    - bad: The second change lasts longer
+      good: Blink duration delta
+      matched_text: The second change lasts
   prose.as-subject-verbs-it:
     rule_hash: 44b845e82596
     items:
@@ -276,3 +276,39 @@ examples:
     - bad: New support tickets are assigned as they arrive.
       good: New support tickets are assigned automatically.
       matched_text: are assigned as they arrive
+  prose.multi-sentence-heading:
+    rule_hash: eefb3623da3b
+    items:
+    - bad: Edited footage. CGI unproven.
+      good: Edited footage without proven CGI
+      matched_text: Edited footage. CGI unproven.
+  prose.vague-count-heading:
+    rule_hash: c829062106cf
+    items:
+    - bad: '## Two different scenes
+
+
+        Aligned 100 deduplicated frames from each upload.'
+      good: '## Scene pair comparison
+
+
+        Aligned 100 deduplicated frames from each upload.'
+      matched_text: Two different scenes
+  ui.button-bloated-copy:
+    rule_hash: 19bb3a6afa19
+    items:
+    - bad: Click here to save changes
+      good: Save changes
+      matched_text: Click here
+  prose.heading-over-short-section:
+    rule_hash: 64eb2487f66b
+    items:
+    - bad: '## A clue in the grain
+
+
+        Aligned 100 deduplicated frames from each upload.'
+      good: '## Grain clue
+
+
+        Aligned 100 deduplicated frames from each upload.'
+      matched_text: A clue in the grain
