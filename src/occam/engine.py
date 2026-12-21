@@ -6,6 +6,7 @@ from collections import Counter
 from dataclasses import dataclass
 from fnmatch import fnmatch
 from pathlib import Path
+import re
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field, PrivateAttr, model_validator
@@ -362,6 +363,104 @@ def load_rules(rule_paths: list[Path] | None = None) -> list[RuleSpec]:
     return specs
 
 
+_HEADING_SCOPES: frozenset[str] = frozenset({"prose.heading", "ui.title", "ui.heading"})
+_UPPER_ACRONYMS: frozenset[str] = frozenset({
+    "AI", "API", "AST", "AWS", "CD", "CGI", "CI", "CLI", "CPU", "CSS", "CSV",
+    "DB", "DNS", "DOM", "DSL", "FAQ", "GCP", "GPU", "HTML", "HTTP", "HTTPS",
+    "ID", "IDE", "IO", "IP", "JSON", "JSX", "JWT", "KGB", "KPI", "LLM", "MD",
+    "OK", "ORM", "OS", "PDF", "PR", "RAM", "REST", "RGB", "RPC", "SDK", "SLA",
+    "SQL", "SSH", "SSL", "SSO", "SSR", "SVG", "TCP", "TLS", "TSX", "UDP", "UI",
+    "URI", "URL", "USB", "UTC", "UUID", "UX", "VM", "VPC", "WASM", "XML", "YAML",
+})
+_ALPHA_RUN_RE = re.compile(r"[A-Za-z]+")
+
+
+def normalize_all_caps_for_nlp(text: str) -> str:
+    """Sentence-case screaming ALL-CAPS display strings while preserving exact char offsets."""
+    alpha_runs = _ALPHA_RUN_RE.findall(text)
+    multi = [w for w in alpha_runs if len(w) >= 2]
+    if len(multi) < 2 or not all(w.isupper() for w in alpha_runs):
+        return text
+
+    chars = list(text)
+    sent_start = True
+    pos = 0
+    n = len(text)
+    while pos < n:
+        m = _ALPHA_RUN_RE.search(text, pos)
+        if m is None:
+            break
+        between = text[pos : m.start()]
+        if any(ch in ".!?:;\n" for ch in between):
+            sent_start = True
+        word = m.group(0)
+        if word == "I" or word in _UPPER_ACRONYMS:
+            replacement = word
+        elif sent_start:
+            replacement = word[0] + word[1:].lower()
+        else:
+            replacement = word.lower()
+        if len(replacement) == len(word):
+            chars[m.start() : m.end()] = list(replacement)
+        sent_start = False
+        pos = m.end()
+
+    out = "".join(chars)
+    return out if len(out) == len(text) else text
+
+
+def _restore_orig_case(snippet: str, norm_src: str, orig_src: str) -> str:
+    if norm_src == orig_src or not snippet:
+        return snippet
+    idx = norm_src.find(snippet)
+    if idx != -1:
+        return orig_src[idx : idx + len(snippet)]
+    if " … " in snippet:
+        cursor = 0
+        restored: list[str] = []
+        for part in snippet.split(" … "):
+            p_idx = norm_src.find(part, cursor)
+            if p_idx != -1:
+                restored.append(orig_src[p_idx : p_idx + len(part)])
+                cursor = p_idx + len(part)
+            else:
+                restored.append(part)
+        return " … ".join(restored)
+    return snippet
+
+
+_NON_PROSE_SECTION_SCOPES = frozenset({"ui.kpi", "ui.stat", "ui.badge", "ui.button", "ui.label"})
+
+
+def _compute_slot_section_words(slots: list[TextSlot], word_counts: list[int]) -> list[int]:
+    n = len(slots)
+    out = [0] * n
+    for i, slot in enumerate(slots):
+        if slot.scope not in _HEADING_SCOPES:
+            continue
+        has_level = "level" in slot.meta
+        cur_level = int(slot.meta["level"]) if has_level else 0
+        total = 0
+        for j in range(i + 1, n):
+            other = slots[j]
+            if other.file != slot.file:
+                break
+            if has_level:
+                if other.scope in _HEADING_SCOPES and (
+                    "level" not in other.meta or int(other.meta["level"]) <= cur_level
+                ):
+                    break
+                if other.scope not in _HEADING_SCOPES and other.scope not in _NON_PROSE_SECTION_SCOPES:
+                    total += word_counts[j]
+            else:
+                if other.scope in _HEADING_SCOPES:
+                    break
+                if other.scope not in _NON_PROSE_SECTION_SCOPES:
+                    total += word_counts[j]
+        out[i] = total
+    return out
+
+
 def spec_matches_parser(spec: RuleSpec, parser_kind: ParserKind) -> bool:
     """Return True if at least one scope pattern on `spec` can match slots from `parser_kind`."""
     prefix = "ui." if parser_kind == "ui" else "prose."
@@ -478,28 +577,45 @@ class OccamEngine:
         if not slots:
             return []
 
-        docs = list(self.nlp.pipe(slot.clean_text for slot in slots))
+        norm_texts = [
+            normalize_all_caps_for_nlp(slot.clean_text)
+            if (slot.scope in _HEADING_SCOPES or slot.scope.startswith("ui."))
+            else slot.clean_text
+            for slot in slots
+        ]
+        docs = list(self.nlp.pipe(norm_texts))
         title_docs: dict[str, Any] = {}
         unique_titles = {s.paired_title for s in slots if s.paired_title}
         if unique_titles:
             ordered = list(unique_titles)
-            for t_str, t_doc in zip(ordered, self.nlp.pipe(ordered)):
+            norm_titles = [normalize_all_caps_for_nlp(t) for t in ordered]
+            for t_str, t_doc in zip(ordered, self.nlp.pipe(norm_titles)):
                 title_docs[t_str] = t_doc
 
         file_lemma_counts: dict[str, Counter[str]] = {}
         file_word_counts: dict[str, Counter[str]] = {}
+        slot_word_counts: list[int] = []
         for slot, doc in zip(slots, docs):
             lc = file_lemma_counts.setdefault(slot.file, Counter())
             wc = file_word_counts.setdefault(slot.file, Counter())
+            w_cnt = 0
             for tok in doc:
                 if not tok.is_punct and not tok.is_space:
                     lc[tok.lemma_.lower()] += 1
                     wc[tok.lower_] += 1
+                    w_cnt += 1
+            slot_word_counts.append(w_cnt)
+
+        slot_sec_words = _compute_slot_section_words(slots, slot_word_counts)
 
         findings: list[Finding] = []
         fired_once: set[tuple[str, str]] = set()
 
-        for slot, doc in zip(slots, docs):
+        for slot_idx, (slot, doc, norm_src) in enumerate(zip(slots, docs, norm_texts)):
+            orig_src = slot.clean_text
+            sec_words = slot_sec_words[slot_idx]
+            sec_has_code = int(slot.meta.get("has_code", 0))
+            sec_has_media = int(slot.meta.get("has_media", 0))
             paired_doc = title_docs.get(slot.paired_title) if slot.paired_title else None
             v_lemmas = file_lemma_counts[slot.file]
             v_words = file_word_counts[slot.file]
@@ -522,6 +638,9 @@ class OccamEngine:
                                 paired_title_doc=paired_doc,
                                 view_lemma_counts=v_lemmas,
                                 view_word_counts=v_words,
+                                section_words=sec_words,
+                                section_has_code=sec_has_code,
+                                section_has_media=sec_has_media,
                             ),
                         )
                         for s in doc.sents
@@ -541,8 +660,8 @@ class OccamEngine:
                         parser=slot.parser,
                         message=rule.spec.message,
                         fix=rule.spec.fix,
-                        matched_text=matched_text,
-                        context_text=context_text,
+                        matched_text=_restore_orig_case(matched_text, norm_src, orig_src),
+                        context_text=_restore_orig_case(context_text, norm_src, orig_src),
                         example=rule.spec.examples[0].to_brief_dict() if rule.spec.examples else None,
                     )
                 )
@@ -618,6 +737,9 @@ class OccamEngine:
                         paired_title_doc=paired_doc,
                         view_lemma_counts=v_lemmas,
                         view_word_counts=v_words,
+                        section_words=sec_words,
+                        section_has_code=sec_has_code,
+                        section_has_media=sec_has_media,
                     )
                     ok, highlight = rule.evaluate_unit(full_span, metrics)
                     if ok:

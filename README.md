@@ -1,5 +1,7 @@
 # Occam
 
+**Tired of your agents writing docs that larp as a movie trailer?**
+
 Syntax-tree linter for technical prose, Typst papers, and UI microcopy.
 
 Occam extracts text slots from Markdown, Typst, and `data-occam` UI components, parses each sentence into a `spaCy` dependency tree, and checks structural rules in ~55 ms via a loopback daemon.

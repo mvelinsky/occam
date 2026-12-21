@@ -309,7 +309,7 @@ function compactTree(exp: Explanation): { guide: string; tok: Token; evidence: b
           />
 
           <div v-if="!text" class="pg-placeholder">
-            <p data-occam="title">Paste Markdown, Typst, or UI markup</p>
+            <p data-occam="hint">Paste Markdown, Typst, or UI markup</p>
             <span>Drop any .md, .typ, .vue, .tsx, or .html file directly onto this pane. Everything runs locally in WebAssembly.</span>
           </div>
         </div>
@@ -345,7 +345,7 @@ function compactTree(exp: Explanation): { guide: string; tok: Token; evidence: b
             :class="{ 'is-on': sideTab === 'rules' }"
             @click="sideTab = 'rules'"
           >
-            RULES <span>{{ o.rules.value.length || 40 }}</span>
+            RULES <span>{{ o.rules.value.length || 44 }}</span>
           </button>
 
           <div v-if="sideTab === 'findings'" class="pg-sev-filters">

@@ -33,12 +33,14 @@ export const SYNTAX_PATTERNS: SyntaxPattern[] = [
     "pack": "prose",
     "severity": "error",
     "scope": [
-      "prose.heading"
+      "prose.heading",
+      "ui.title",
+      "ui.heading"
     ],
-    "message": "Headings belong in a Table of Contents: use standalone nouns, not pronouns ('Where they disagree') or chatty clauses.",
+    "message": "Headings belong in a Table of Contents: use standalone nouns, not pronouns ('Where they disagree', 'Can we test the walk?') or chatty clauses.",
     "fix": "Collapse to 1–3 concrete nouns (e.g. 'Differences', 'Architecture', 'Limits').",
     "bad": "Where they disagree about system architecture",
-    "good": "Disagreements",
+    "good": "Architecture disagreements",
     "matchedText": "they",
     "tokens": [
       {
@@ -115,7 +117,7 @@ export const SYNTAX_PATTERNS: SyntaxPattern[] = [
     "conditions": [
       {
         "kind": "tree",
-        "expr": "'they|them|their|it|its|this|that|these|those|we|you'"
+        "expr": "'i|me|mine|we|us|our|ours|you|they|them|their|theirs|it|its|this|that|these|those'"
       },
       {
         "kind": "tree",
@@ -6045,6 +6047,258 @@ export const SYNTAX_PATTERNS: SyntaxPattern[] = [
     ]
   },
   {
+    "id": "prose.multi-sentence-heading",
+    "pack": "prose",
+    "severity": "error",
+    "scope": [
+      "prose.heading",
+      "ui.title",
+      "ui.heading"
+    ],
+    "message": "Multi-sentence heading ('Edited footage. CGI unproven.') packs a two-part slogan or telegram into a single title.",
+    "fix": "Collapse into one noun phrase ('Edited footage without proven CGI') or move the second claim into body text.",
+    "bad": "Edited footage. CGI unproven.",
+    "good": "Edited footage without proven CGI",
+    "matchedText": "Edited footage. CGI unproven.",
+    "level": "slot",
+    "tokens": [
+      {
+        "i": 0,
+        "text": "Edited",
+        "ws": " ",
+        "lemma": "edit",
+        "pos": "VERB",
+        "tag": "VBN",
+        "dep": "amod",
+        "head": 1,
+        "aliases": []
+      },
+      {
+        "i": 1,
+        "text": "footage",
+        "ws": "",
+        "lemma": "footage",
+        "pos": "NOUN",
+        "tag": "NN",
+        "dep": "ROOT",
+        "head": 1,
+        "aliases": []
+      },
+      {
+        "i": 2,
+        "text": ".",
+        "ws": " ",
+        "lemma": ".",
+        "pos": "PUNCT",
+        "tag": ".",
+        "dep": "punct",
+        "head": 1,
+        "aliases": []
+      },
+      {
+        "i": 3,
+        "text": "CGI",
+        "ws": " ",
+        "lemma": "CGI",
+        "pos": "PROPN",
+        "tag": "NNP",
+        "dep": "ROOT",
+        "head": 3,
+        "aliases": []
+      },
+      {
+        "i": 4,
+        "text": "unproven",
+        "ws": "",
+        "lemma": "unproven",
+        "pos": "ADV",
+        "tag": "RB",
+        "dep": "advmod",
+        "head": 3,
+        "aliases": []
+      },
+      {
+        "i": 5,
+        "text": ".",
+        "ws": "",
+        "lemma": ".",
+        "pos": "PUNCT",
+        "tag": ".",
+        "dep": "punct",
+        "head": 3,
+        "aliases": []
+      }
+    ],
+    "matchedTokens": [],
+    "conditions": [
+      {
+        "kind": "metric",
+        "expr": "heading_sents >= 2",
+        "values": {
+          "heading_sents": 2
+        }
+      }
+    ]
+  },
+  {
+    "id": "prose.vague-count-heading",
+    "pack": "prose",
+    "severity": "warning",
+    "scope": [
+      "prose.heading",
+      "ui.title",
+      "ui.heading"
+    ],
+    "message": "Vague '[number] different/key [nouns]' heading ('Two different scenes', 'Three key takeaways') over a short blurb states a count without naming the subject.",
+    "fix": "Name the concrete items ('Skinny Bob vs. Crash Scene') or specify what is counted ('3 types of agent actions').",
+    "bad": "## Two different scenes\n\nAligned 100 deduplicated frames from each upload.",
+    "good": "## Scene pair comparison\n\nAligned 100 deduplicated frames from each upload.",
+    "matchedText": "Two different scenes",
+    "tokens": [
+      {
+        "i": 0,
+        "text": "Two",
+        "ws": " ",
+        "lemma": "two",
+        "pos": "NUM",
+        "tag": "CD",
+        "dep": "nummod",
+        "head": 2,
+        "aliases": []
+      },
+      {
+        "i": 1,
+        "text": "different",
+        "ws": " ",
+        "lemma": "different",
+        "pos": "ADJ",
+        "tag": "JJ",
+        "dep": "amod",
+        "head": 2,
+        "aliases": []
+      },
+      {
+        "i": 2,
+        "text": "scenes",
+        "ws": "",
+        "lemma": "scene",
+        "pos": "NOUN",
+        "tag": "NNS",
+        "dep": "ROOT",
+        "head": 2,
+        "aliases": []
+      }
+    ],
+    "matchedTokens": [
+      0,
+      1,
+      2
+    ],
+    "conditions": [
+      {
+        "kind": "metric",
+        "expr": "section_words < 50",
+        "values": {
+          "section_words": 7
+        }
+      },
+      {
+        "kind": "tree",
+        "expr": "noun+root (>nummod number) (>amod 'different|separate|distinct|various|key|main|simple|core|basic|major')"
+      },
+      {
+        "kind": "not_tree",
+        "expr": "noun+root >prep 'of'"
+      }
+    ]
+  },
+  {
+    "id": "prose.heading-over-short-section",
+    "pack": "prose",
+    "severity": "warning",
+    "scope": [
+      "prose.heading",
+      "ui.title",
+      "ui.heading"
+    ],
+    "message": "4+ word heading over a tiny (<40-word) prose-only blurb ('A clue in the grain') inflates a stub or bullet point into a full section.",
+    "fix": "Shorten the heading to 1–3 words ('Grain clue', 'Blink lag'), expand the section past 40 words, or collapse stub sections into a bullet list.",
+    "bad": "## A clue in the grain\n\nAligned 100 deduplicated frames from each upload.",
+    "good": "## Grain clue\n\nAligned 100 deduplicated frames from each upload.",
+    "matchedText": "A clue in the grain",
+    "level": "slot",
+    "tokens": [
+      {
+        "i": 0,
+        "text": "A",
+        "ws": " ",
+        "lemma": "a",
+        "pos": "DET",
+        "tag": "DT",
+        "dep": "det",
+        "head": 1,
+        "aliases": []
+      },
+      {
+        "i": 1,
+        "text": "clue",
+        "ws": " ",
+        "lemma": "clue",
+        "pos": "NOUN",
+        "tag": "NN",
+        "dep": "ROOT",
+        "head": 1,
+        "aliases": []
+      },
+      {
+        "i": 2,
+        "text": "in",
+        "ws": " ",
+        "lemma": "in",
+        "pos": "ADP",
+        "tag": "IN",
+        "dep": "prep",
+        "head": 1,
+        "aliases": []
+      },
+      {
+        "i": 3,
+        "text": "the",
+        "ws": " ",
+        "lemma": "the",
+        "pos": "DET",
+        "tag": "DT",
+        "dep": "det",
+        "head": 4,
+        "aliases": []
+      },
+      {
+        "i": 4,
+        "text": "grain",
+        "ws": "",
+        "lemma": "grain",
+        "pos": "NOUN",
+        "tag": "NN",
+        "dep": "pobj",
+        "head": 2,
+        "aliases": []
+      }
+    ],
+    "matchedTokens": [],
+    "conditions": [
+      {
+        "kind": "metric",
+        "expr": "words > 3 and section_words > 0 and section_words < 40 and section_has_code == 0 and section_has_media == 0",
+        "values": {
+          "words": 5,
+          "section_words": 7,
+          "section_has_code": 0,
+          "section_has_media": 0
+        }
+      }
+    ]
+  },
+  {
     "id": "ui.no-verbs-in-kpi",
     "pack": "ui",
     "severity": "error",
@@ -6145,120 +6399,76 @@ export const SYNTAX_PATTERNS: SyntaxPattern[] = [
       "ui.kpi",
       "ui.stat"
     ],
-    "message": "Spell metrics with digits ('0', '100%'), not literary prose words ('None failed', 'Every call priced').",
-    "fix": "Use '0 failures' — or delete if stating table-stakes behavior.",
-    "bad": "None of the API calls failed during the test run",
-    "good": "0 API call failures",
-    "matchedText": "None",
+    "message": "Spell metrics with digits ('0', '1', '100%'), not literary prose words ('None failed', 'One square per pair', 'Every call priced').",
+    "fix": "Use digits ('0 failures', '1 square per pair') — or delete if stating table-stakes behavior.",
+    "bad": "One square per pair of changes",
+    "good": "1 square per pair",
+    "matchedText": "One",
     "tokens": [
       {
         "i": 0,
-        "text": "None",
+        "text": "One",
         "ws": " ",
-        "lemma": "none",
-        "pos": "NOUN",
-        "tag": "NN",
-        "dep": "nsubj",
-        "head": 5,
+        "lemma": "one",
+        "pos": "NUM",
+        "tag": "CD",
+        "dep": "nummod",
+        "head": 1,
         "aliases": []
       },
       {
         "i": 1,
+        "text": "square",
+        "ws": " ",
+        "lemma": "square",
+        "pos": "NOUN",
+        "tag": "NN",
+        "dep": "ROOT",
+        "head": 1,
+        "aliases": []
+      },
+      {
+        "i": 2,
+        "text": "per",
+        "ws": " ",
+        "lemma": "per",
+        "pos": "ADP",
+        "tag": "IN",
+        "dep": "prep",
+        "head": 1,
+        "aliases": []
+      },
+      {
+        "i": 3,
+        "text": "pair",
+        "ws": " ",
+        "lemma": "pair",
+        "pos": "NOUN",
+        "tag": "NN",
+        "dep": "pobj",
+        "head": 2,
+        "aliases": []
+      },
+      {
+        "i": 4,
         "text": "of",
         "ws": " ",
         "lemma": "of",
         "pos": "ADP",
         "tag": "IN",
         "dep": "prep",
-        "head": 0,
-        "aliases": []
-      },
-      {
-        "i": 2,
-        "text": "the",
-        "ws": " ",
-        "lemma": "the",
-        "pos": "DET",
-        "tag": "DT",
-        "dep": "det",
-        "head": 4,
-        "aliases": []
-      },
-      {
-        "i": 3,
-        "text": "API",
-        "ws": " ",
-        "lemma": "api",
-        "pos": "NOUN",
-        "tag": "NN",
-        "dep": "compound",
-        "head": 4,
-        "aliases": []
-      },
-      {
-        "i": 4,
-        "text": "calls",
-        "ws": " ",
-        "lemma": "call",
-        "pos": "NOUN",
-        "tag": "NNS",
-        "dep": "pobj",
-        "head": 1,
+        "head": 3,
         "aliases": []
       },
       {
         "i": 5,
-        "text": "failed",
-        "ws": " ",
-        "lemma": "fail",
-        "pos": "VERB",
-        "tag": "VBD",
-        "dep": "ROOT",
-        "head": 5,
-        "aliases": []
-      },
-      {
-        "i": 6,
-        "text": "during",
-        "ws": " ",
-        "lemma": "during",
-        "pos": "ADP",
-        "tag": "IN",
-        "dep": "prep",
-        "head": 5,
-        "aliases": []
-      },
-      {
-        "i": 7,
-        "text": "the",
-        "ws": " ",
-        "lemma": "the",
-        "pos": "DET",
-        "tag": "DT",
-        "dep": "det",
-        "head": 9,
-        "aliases": []
-      },
-      {
-        "i": 8,
-        "text": "test",
-        "ws": " ",
-        "lemma": "test",
-        "pos": "NOUN",
-        "tag": "NN",
-        "dep": "compound",
-        "head": 9,
-        "aliases": []
-      },
-      {
-        "i": 9,
-        "text": "run",
+        "text": "changes",
         "ws": "",
-        "lemma": "run",
+        "lemma": "change",
         "pos": "NOUN",
-        "tag": "NN",
+        "tag": "NNS",
         "dep": "pobj",
-        "head": 6,
+        "head": 4,
         "aliases": []
       }
     ],
@@ -6268,7 +6478,7 @@ export const SYNTAX_PATTERNS: SyntaxPattern[] = [
     "conditions": [
       {
         "kind": "tree",
-        "expr": "'none|every|all|no|zero'"
+        "expr": "'none|every|all|no|zero|one'"
       }
     ]
   },
@@ -7005,17 +7215,105 @@ export const SYNTAX_PATTERNS: SyntaxPattern[] = [
       "ui.title",
       "ui.heading"
     ],
-    "message": "UI headings name one action or noun phrase, not a 'Find where X happens, and fix it' setup-and-payoff.",
-    "fix": "Collapse to the direct outcome ('Fix your struggling agents') or a noun phrase.",
-    "bad": "Find where your agents struggle, and fix it",
-    "good": "Fix your struggling agents",
-    "matchedText": "where",
+    "message": "UI titles are noun/gerund labels, not declarative sentences ('The pose changes', '100 images make 99 changes'), questions ('Was the blink reused?'), or imperative commands ('Shift one sequence').",
+    "fix": "Use a standalone noun or gerund phrase ('Pose shift', 'Sequence lag', 'Agent failure hotspots'); put action verbs on data-occam=\"button\".",
+    "bad": "The second change lasts longer",
+    "good": "Blink duration delta",
+    "matchedText": "The second change lasts",
     "tokens": [
       {
         "i": 0,
-        "text": "Find",
+        "text": "The",
         "ws": " ",
-        "lemma": "find",
+        "lemma": "the",
+        "pos": "DET",
+        "tag": "DT",
+        "dep": "det",
+        "head": 2,
+        "aliases": []
+      },
+      {
+        "i": 1,
+        "text": "second",
+        "ws": " ",
+        "lemma": "second",
+        "pos": "ADJ",
+        "tag": "JJ",
+        "dep": "amod",
+        "head": 2,
+        "aliases": []
+      },
+      {
+        "i": 2,
+        "text": "change",
+        "ws": " ",
+        "lemma": "change",
+        "pos": "NOUN",
+        "tag": "NN",
+        "dep": "nsubj",
+        "head": 3,
+        "aliases": []
+      },
+      {
+        "i": 3,
+        "text": "lasts",
+        "ws": " ",
+        "lemma": "last",
+        "pos": "VERB",
+        "tag": "VBZ",
+        "dep": "ROOT",
+        "head": 3,
+        "aliases": []
+      },
+      {
+        "i": 4,
+        "text": "longer",
+        "ws": "",
+        "lemma": "long",
+        "pos": "ADJ",
+        "tag": "JJR",
+        "dep": "advmod",
+        "head": 3,
+        "aliases": []
+      }
+    ],
+    "matchedTokens": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "conditions": [
+      {
+        "kind": "tree",
+        "expr": "verb > subject > [POS IN (DET,NUM,ADJ,PRON)]"
+      },
+      {
+        "kind": "tree",
+        "expr": "verb (> subject) (> [DEP IN (dobj,obj,attr,acomp,prep,advmod,prt,xcomp,ccomp,oprd,agent)])"
+      }
+    ]
+  },
+  {
+    "id": "ui.button-bloated-copy",
+    "pack": "ui",
+    "severity": "error",
+    "scope": [
+      "ui.button"
+    ],
+    "message": "Button copy must be a terse '[Verb] ([Noun])' action ('Save changes', 'Export CSV'), never 'Click here to...', polite filler, or multi-clause prose.",
+    "fix": "Name the direct action in 1–4 words ('Save changes', 'Create API key', 'Open Playground').",
+    "bad": "Click here to save changes",
+    "good": "Save changes",
+    "matchedText": "Click here",
+    "level": "slot",
+    "tokens": [
+      {
+        "i": 0,
+        "text": "Click",
+        "ws": " ",
+        "lemma": "click",
         "pos": "VERB",
         "tag": "VB",
         "dep": "ROOT",
@@ -7024,112 +7322,62 @@ export const SYNTAX_PATTERNS: SyntaxPattern[] = [
       },
       {
         "i": 1,
-        "text": "where",
+        "text": "here",
         "ws": " ",
-        "lemma": "where",
-        "pos": "SCONJ",
-        "tag": "WRB",
+        "lemma": "here",
+        "pos": "ADV",
+        "tag": "RB",
         "dep": "advmod",
-        "head": 4,
+        "head": 0,
         "aliases": []
       },
       {
         "i": 2,
-        "text": "your",
+        "text": "to",
         "ws": " ",
-        "lemma": "your",
-        "pos": "PRON",
-        "tag": "PRP$",
-        "dep": "poss",
+        "lemma": "to",
+        "pos": "PART",
+        "tag": "TO",
+        "dep": "aux",
         "head": 3,
         "aliases": []
       },
       {
         "i": 3,
-        "text": "agents",
+        "text": "save",
         "ws": " ",
-        "lemma": "agent",
-        "pos": "NOUN",
-        "tag": "NNS",
-        "dep": "nsubj",
-        "head": 4,
+        "lemma": "save",
+        "pos": "VERB",
+        "tag": "VB",
+        "dep": "advcl",
+        "head": 0,
         "aliases": []
       },
       {
         "i": 4,
-        "text": "struggle",
+        "text": "changes",
         "ws": "",
-        "lemma": "struggle",
-        "pos": "VERB",
-        "tag": "VBP",
-        "dep": "ccomp",
-        "head": 0,
-        "aliases": []
-      },
-      {
-        "i": 5,
-        "text": ",",
-        "ws": " ",
-        "lemma": ",",
-        "pos": "PUNCT",
-        "tag": ",",
-        "dep": "punct",
-        "head": 0,
-        "aliases": []
-      },
-      {
-        "i": 6,
-        "text": "and",
-        "ws": " ",
-        "lemma": "and",
-        "pos": "CCONJ",
-        "tag": "CC",
-        "dep": "cc",
-        "head": 0,
-        "aliases": []
-      },
-      {
-        "i": 7,
-        "text": "fix",
-        "ws": " ",
-        "lemma": "fix",
-        "pos": "VERB",
-        "tag": "VB",
-        "dep": "conj",
-        "head": 0,
-        "aliases": []
-      },
-      {
-        "i": 8,
-        "text": "it",
-        "ws": "",
-        "lemma": "it",
-        "pos": "PRON",
-        "tag": "PRP",
+        "lemma": "change",
+        "pos": "NOUN",
+        "tag": "NNS",
         "dep": "dobj",
-        "head": 7,
+        "head": 3,
         "aliases": []
       }
     ],
     "matchedTokens": [
+      0,
       1,
-      4,
-      5,
-      6,
-      7
+      3
     ],
     "conditions": [
       {
         "kind": "tree",
-        "expr": "wh_word"
+        "expr": "@click|tap|press . 'here|now|below'"
       },
       {
         "kind": "tree",
         "expr": "subordinate_clause"
-      },
-      {
-        "kind": "tree",
-        "expr": "',' . 'and|or|then' . verb"
       }
     ]
   },

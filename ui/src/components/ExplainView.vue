@@ -233,6 +233,10 @@ const METRIC_ORDER = [
   'person_whiplash',
   'same_noun_count',
   'staccato_sents',
+  'heading_sents',
+  'section_words',
+  'section_has_code',
+  'section_has_media',
   'title_overlap',
   'chars',
 ]

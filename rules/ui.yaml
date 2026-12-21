@@ -1,5 +1,5 @@
 # Occam UI Microcopy Rulepack
-# Tag UI elements with data-occam="subtitle" | "kpi" | "caption" | "hint" | "card"
+# Tag UI elements with data-occam="title" | "subtitle" | "kpi" | "caption" | "hint" | "button" | "card"
 
 rules:
   - id: ui.no-verbs-in-kpi
@@ -17,9 +17,9 @@ rules:
   - id: ui.digits-not-prose-quantifiers
     scope: [ui.kpi, ui.stat]
     severity: error
-    tree: "'none|every|all|no|zero'"
-    message: "Spell metrics with digits ('0', '100%'), not literary prose words ('None failed', 'Every call priced')."
-    fix: "Use '0 failures' — or delete if stating table-stakes behavior."
+    tree: "'none|every|all|no|zero|one'"
+    message: "Spell metrics with digits ('0', '1', '100%'), not literary prose words ('None failed', 'One square per pair', 'Every call priced')."
+    fix: "Use digits ('0 failures', '1 square per pair') — or delete if stating table-stakes behavior."
 
   - id: ui.no-clauses-in-subtitle
     scope: [ui.subtitle, ui.caption, ui.description]
@@ -66,6 +66,33 @@ rules:
       - tree: "wh_word"
       - tree: "subordinate_clause"
       - tree: "relative_clause"
+      - tree: "lexical_verb+infinitive+root > [DEP IN (prep,advmod,prt,xcomp,ccomp,acomp,dative)]"
+      - tree: "lexical_verb+infinitive+root >dobj|obj [TAG IN (NNS,NNPS)]"
+      - tree: "lexical_verb+infinitive+root >dobj|obj pronoun"
+      - tree: "lexical_verb+infinitive+root >dobj|obj * > [POS IN (DET,NUM,ADJ,PRON,VERB)]"
+      - tree: "@create|delete|edit|open|close|save|cancel|submit|add|remove|update|reset|install|deploy|connect|enable|disable|configure|verify|confirm|invite|upload|download|share|copy|retry|refresh|continue|explore|discover|watch|choose|select|pick|enter|send|start|stop+infinitive+root"
+      - tree: "@shift|move|pick|select|choose|drop|flip|swap|click|tap|press|watch|check|test|run|try . 'one|each|every' . noun+root"
+      - tree: "aux+finite_verb"
+      - tree: "verb > subject > [POS IN (DET,NUM,ADJ,PRON)]"
+      - tree: "verb > subject+pronoun"
+      - tree: "verb (> subject) (> [DEP IN (dobj,obj,attr,acomp,prep,advmod,prt,xcomp,ccomp,oprd,agent)])"
+      - tree: "'the' . [TAG IN (NN,VBG)] . 'matters|counts|works|helps'+root"
+      - tree: "'the' . [TAG=NN] . 'moves|shifts|drifts|runs|stays|falls|rises|drops'+root >prep *"
       - tree: "',' . 'and|or|then' . verb"
-    message: "UI headings name one action or noun phrase, not a 'Find where X happens, and fix it' setup-and-payoff."
-    fix: "Collapse to the direct outcome ('Fix your struggling agents') or a noun phrase."
+      - tree: "'your|yours|my'"
+    message: "UI titles are noun/gerund labels, not declarative sentences ('The pose changes', '100 images make 99 changes'), questions ('Was the blink reused?'), or imperative commands ('Shift one sequence')."
+    fix: "Use a standalone noun or gerund phrase ('Pose shift', 'Sequence lag', 'Agent failure hotspots'); put action verbs on data-occam=\"button\"."
+
+  - id: ui.button-bloated-copy
+    scope: [ui.button]
+    level: slot
+    severity: error
+    any:
+      - tree: "@click|tap|press . 'here|now|below'"
+      - tree: "'please'"
+      - tree: "wh_word"
+      - tree: "subordinate_clause"
+      - tree: "relative_clause"
+      - metric: "words > 5 or heading_sents >= 2"
+    message: "Button copy must be a terse '[Verb] ([Noun])' action ('Save changes', 'Export CSV'), never 'Click here to...', polite filler, or multi-clause prose."
+    fix: "Name the direct action in 1–4 words ('Save changes', 'Create API key', 'Open Playground')."
